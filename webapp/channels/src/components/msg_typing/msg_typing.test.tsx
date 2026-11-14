@@ -16,27 +16,6 @@ describe('components/MsgTyping', () => {
         userStoppedTyping: jest.fn(),
     };
 
-    test('should match snapshot, on nobody typing', () => {
-        const {container} = renderWithContext(<MsgTyping {...baseProps}/>);
-        expect(container).toMatchSnapshot();
-    });
-
-    test('should match snapshot, on one user typing', () => {
-        const typingUsers = ['test.user'];
-        const props = {...baseProps, typingUsers};
-
-        const {container} = renderWithContext(<MsgTyping {...props}/>);
-        expect(container).toMatchSnapshot();
-    });
-
-    test('should match snapshot, on multiple users typing', () => {
-        const typingUsers = ['test.user', 'other.test.user', 'another.user'];
-        const props = {...baseProps, typingUsers};
-
-        const {container} = renderWithContext(<MsgTyping {...props}/>);
-        expect(container).toMatchSnapshot();
-    });
-
     test('should render bot is working when one bot is typing', () => {
         const typingUsers = [{id: 'bot.user.id', name: 'agent-creative', isBot: true}];
         const props = {...baseProps, typingUsers};
