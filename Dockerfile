@@ -8,7 +8,7 @@
 
 # Configurable base images
 ARG NODE_IMAGE=node:24.11-bookworm
-ARG GO_IMAGE=golang:1.26.7-bookworm
+ARG GO_IMAGE=golang:1.26.11-bookworm
 ARG RUNTIME_IMAGE=debian:bookworm-slim
 
 # ---------------------------------------------------------------------------
