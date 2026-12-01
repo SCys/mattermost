@@ -730,6 +730,9 @@ run-server-fast: build-server-fast client ## Fast starts the server directly usi
 	mkdir -p $(BUILD_WEBAPP_DIR)/channels/dist/files
 	$(GOBIN)/mattermost server $(RUN_IN_BACKGROUND)
 
+# Fresh dev configs send mail to Inbucket; settings stay editable.
+run-server run-server-faketime debug-server debug-server-headless: export MM_CUSTOM_DEFAULTS_PATH ?= $(CURDIR)/build/dev-custom-defaults.json
+
 .PHONY: run-server
 run-server: setup-go-work prepackaged-binaries validate-go-version start-docker client ## Starts the server.
 	@echo Running mattermost for development
