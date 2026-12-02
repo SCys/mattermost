@@ -8,7 +8,7 @@
 
 # Configurable base images
 ARG NODE_IMAGE=node:24.11-bookworm
-ARG GO_IMAGE=golang:1.26.11-bookworm
+ARG GO_IMAGE=golang:1.27-bookworm
 ARG RUNTIME_IMAGE=debian:bookworm-slim
 
 # ---------------------------------------------------------------------------
@@ -24,6 +24,7 @@ RUN --mount=type=cache,target=/root/.npm \
 # Stage 2: build the server binaries and assemble the /mattermost directory
 # ---------------------------------------------------------------------------
 FROM --platform=${BUILDPLATFORM} ${GO_IMAGE} AS builder
+ENV GOTOOLCHAIN=auto
 ARG TARGETOS
 ARG TARGETARCH
 ARG BUILD_NUMBER=dev
