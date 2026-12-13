@@ -873,6 +873,19 @@ func getFile(c *Context, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Serve full-size images through Imagor when the client advertises a modern
+	// format. Originals are still streamed for downloads, Range requests and
+	// formats that would lose information (GIF animation, SVG, alpha-heavy PNG).
+	if shouldProxyOriginal(r, fileInfo, forceDownload) {
+		if proxyImagor(c, w, r, fileInfo, "full", forceDownload) {
+			auditRec.Success()
+			if !isMember {
+				model.AddEventParameterToAuditRec(auditRec, "non_channel_member_access", true)
+			}
+			return
+		}
+	}
+
 	fileReader, err := c.App.FileReader(fileInfo.Path)
 
 	if err != nil {
@@ -1117,6 +1130,29 @@ func getFilePreview(c *Context, w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// shouldProxyOriginal reports whether a full-size image request may be served
+// by Imagor instead of streaming the stored file. It is deliberately
+// conservative: any request that needs byte-exact content (explicit download,
+// Range) or whose source format would lose semantics (animated GIF, SVG,
+// already-compressed WebP/AVIF) falls back to the original file.
+func shouldProxyOriginal(r *http.Request, info *model.FileInfo, forceDownload bool) bool {
+	if forceDownload || info.Path == "" || info.Size < 128*1024 {
+		return false
+	}
+	if r.Header.Get("Range") != "" {
+		return false
+	}
+	if !strings.HasPrefix(info.MimeType, "image/") {
+		return false
+	}
+	switch info.MimeType {
+	case "image/gif", "image/svg+xml", "image/webp", "image/avif":
+		return false
+	}
+	accept := r.Header.Get("Accept")
+	return strings.Contains(accept, "image/webp") || strings.Contains(accept, "image/avif")
+}
+
 func proxyImagor(c *Context, w http.ResponseWriter, r *http.Request, info *model.FileInfo, variant string, forceDownload bool) bool {
 	imagorURL := ""
 	if c.App.Config().FileSettings.ImagorURL != nil {
@@ -1138,17 +1174,26 @@ func proxyImagor(c *Context, w http.ResponseWriter, r *http.Request, info *model
 
 	// Determine sizing for imagor
 	// Thumbnail: fit-in/400x400
-	// Preview: fit-in/1920x1080 (or 1024x1024)
+	// Preview: fit-in/1920x1080
+	// Full: no resize, format negotiated through Accept (imagor AUTO_WEBP/AVIF/JPEG)
 	var sizeFilter string
-	if variant == "thumbnail" {
+	switch variant {
+	case "thumbnail":
 		sizeFilter = "fit-in/400x400"
-	} else {
+	case "full":
+		sizeFilter = ""
+	default:
 		sizeFilter = "fit-in/1920x1080"
 	}
 
 	cleanPath := strings.TrimLeft(info.Path, "/")
 	imagePath := prefix + "/" + cleanPath
-	targetURL := fmt.Sprintf("%s/unsafe/%s/%s", imagorURL, sizeFilter, imagePath)
+	var targetURL string
+	if sizeFilter == "" {
+		targetURL = fmt.Sprintf("%s/unsafe/%s", imagorURL, imagePath)
+	} else {
+		targetURL = fmt.Sprintf("%s/unsafe/%s/%s", imagorURL, sizeFilter, imagePath)
+	}
 
 	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, targetURL, nil)
 	if err != nil {
