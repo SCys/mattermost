@@ -2,9 +2,9 @@
 
 # Mattermost self-hosted image, built from source (server + web app).
 #
-# The heavy build work (webpack + Go cross-compile) is pinned to the build
-# host architecture for speed. The final runtime stage is per-architecture,
-# so the same Dockerfile produces working linux/amd64 and linux/arm64 images.
+# Architecture-independent work (webapp build, Go module download, config/asset
+# assembly) runs once on BUILDPLATFORM. Only Go cross-compilation and the final
+# runtime image are per-architecture, producing linux/amd64 and linux/arm64 images.
 
 # Configurable base images
 ARG NODE_IMAGE=node:24.11-bookworm
@@ -16,28 +16,27 @@ ARG RUNTIME_IMAGE=debian:bookworm-slim
 # ---------------------------------------------------------------------------
 FROM --platform=${BUILDPLATFORM} ${NODE_IMAGE} AS webapp
 WORKDIR /src/webapp
-COPY webapp/ ./
+
+# Copy workspace manifests, patches and platform packages first so `npm ci`
+# (including postinstall platform builds) stays cached when only channels/ changes.
+COPY webapp/package.json webapp/package-lock.json webapp/.npmrc ./
+COPY webapp/channels/package.json ./channels/
+COPY webapp/platform/ ./platform/
+COPY webapp/patches/ ./patches/
 RUN --mount=type=cache,target=/root/.npm \
-    npm ci && npm run build
+    npm ci
+
+COPY webapp/channels/ ./channels/
+COPY webapp/scripts/ ./scripts/
+RUN npm run build
 
 # ---------------------------------------------------------------------------
-# Stage 2: build the server binaries and assemble the /mattermost directory
+# Stage 2: download Go modules once (shared across all target architectures)
 # ---------------------------------------------------------------------------
-FROM --platform=${BUILDPLATFORM} ${GO_IMAGE} AS builder
+FROM --platform=${BUILDPLATFORM} ${GO_IMAGE} AS go-deps
 ENV GOTOOLCHAIN=auto
-ARG TARGETOS
-ARG TARGETARCH
-ARG BUILD_NUMBER=dev
-ARG BUILD_DATE=unknown
-ARG BUILD_HASH=unknown
-
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates git \
-    && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /src
-
-# Copy go.mod / go.sum files first to cache `go mod download` layer
 COPY server/go.mod server/go.sum ./server/
 COPY server/public/go.mod server/public/go.sum ./server/public/
 
@@ -47,27 +46,16 @@ RUN cd server \
     && go work use ./public \
     && go mod download
 
-# Copy the rest of server source and the pre-built web client
+# ---------------------------------------------------------------------------
+# Stage 3: assemble architecture-independent server assets & default config once
+# ---------------------------------------------------------------------------
+FROM --platform=${BUILDPLATFORM} go-deps AS server-assets
 COPY server/ ./server/
-COPY --from=webapp /src/webapp/channels/dist ./webapp/channels/dist
 
-# Build the two server binaries for the target architecture with Go build cache
-RUN --mount=type=cache,target=/root/.cache/go-build \
+RUN --mount=type=cache,id=go-build-host,target=/root/.cache/go-build \
     cd server \
-    && mkdir -p "bin/${TARGETOS}_${TARGETARCH}" \
-    && echo "Building mattermost and mmctl for TARGETOS=${TARGETOS} TARGETARCH=${TARGETARCH}..." \
-    && CGO_ENABLED=0 GOOS="${TARGETOS}" GOARCH="${TARGETARCH}" go build \
-         -buildvcs=false -trimpath \
-         -tags 'production' \
-         -ldflags "-s -w -X github.com/mattermost/mattermost/server/public/model.BuildNumber=${BUILD_NUMBER} -X github.com/mattermost/mattermost/server/public/model.BuildDate=${BUILD_DATE} -X github.com/mattermost/mattermost/server/public/model.BuildHash=${BUILD_HASH} -X github.com/mattermost/mattermost/server/public/model.BuildHashEnterprise=none -X github.com/mattermost/mattermost/server/public/model.BuildEnterpriseReady=false" \
-         -o "bin/${TARGETOS}_${TARGETARCH}" \
-         ./cmd/mattermost ./cmd/mmctl
-
-# Assemble the same directory layout the official image ships: config, fonts,
-# templates, i18n, the built web client, and the two binaries.
-RUN cd server \
     && rm -rf dist \
-    && mkdir -p dist/mattermost/config \
+    && mkdir -p dist/mattermost/config dist/mattermost/client/plugins dist/mattermost/bin dist/mattermost/logs dist/mattermost/plugins dist/mattermost/data \
     && cp config/README.md dist/mattermost/config/ \
     && OUTPUT_CONFIG="$PWD/dist/mattermost/config/config.json" go run ./scripts/config_generator \
     && cp -RL fonts dist/mattermost/ \
@@ -81,13 +69,34 @@ RUN cd server \
     && sed -i 's|"ReplyToAddress": "test@example.com",|"ReplyToAddress": "",|g' dist/mattermost/config/config.json \
     && sed -i 's|"SMTPServer": "localhost",|"SMTPServer": "",|g' dist/mattermost/config/config.json \
     && sed -i 's|"SMTPPort": "10025",|"SMTPPort": "",|g' dist/mattermost/config/config.json \
-    && chmod 600 dist/mattermost/config/config.json \
-    && mkdir -p dist/mattermost/client dist/mattermost/bin dist/mattermost/logs dist/mattermost/plugins dist/mattermost/data dist/mattermost/client/plugins \
-    && cp -RL ../webapp/channels/dist/* dist/mattermost/client/ \
-    && cp "bin/${TARGETOS}_${TARGETARCH}/mattermost" "bin/${TARGETOS}_${TARGETARCH}/mmctl" dist/mattermost/bin/
+    && chmod 600 dist/mattermost/config/config.json
 
 # ---------------------------------------------------------------------------
-# Stage 3: runtime
+# Stage 4: cross-compile server binaries per target architecture
+# (decoupled from webapp so frontend changes never invalidate Go builds)
+# ---------------------------------------------------------------------------
+FROM --platform=${BUILDPLATFORM} go-deps AS server-bin
+ARG TARGETOS
+ARG TARGETARCH
+ARG BUILD_NUMBER=dev
+ARG BUILD_DATE=unknown
+ARG BUILD_HASH=unknown
+
+COPY server/ ./server/
+
+RUN --mount=type=cache,id=go-build-${TARGETARCH},target=/root/.cache/go-build \
+    cd server \
+    && mkdir -p /out \
+    && echo "Building mattermost and mmctl for TARGETOS=${TARGETOS} TARGETARCH=${TARGETARCH}..." \
+    && CGO_ENABLED=0 GOOS="${TARGETOS}" GOARCH="${TARGETARCH}" go build \
+         -buildvcs=false -trimpath \
+         -tags 'production' \
+         -ldflags "-s -w -X github.com/mattermost/mattermost/server/public/model.BuildNumber=${BUILD_NUMBER} -X github.com/mattermost/mattermost/server/public/model.BuildDate=${BUILD_DATE} -X github.com/mattermost/mattermost/server/public/model.BuildHash=${BUILD_HASH} -X github.com/mattermost/mattermost/server/public/model.BuildHashEnterprise=none -X github.com/mattermost/mattermost/server/public/model.BuildEnterpriseReady=false" \
+         -o /out \
+         ./cmd/mattermost ./cmd/mmctl
+
+# ---------------------------------------------------------------------------
+# Stage 5: runtime
 # ---------------------------------------------------------------------------
 FROM ${RUNTIME_IMAGE} AS runtime
 
@@ -111,9 +120,12 @@ ENV PATH="/mattermost/bin:${PATH}" \
     MM_SERVICESETTINGS_ENABLELOCALMODE="true" \
     MM_INSTALL_TYPE="docker"
 
-COPY --from=builder /src/server/dist/mattermost /mattermost
+COPY --from=server-assets --chown=mattermost:mattermost /src/server/dist/mattermost /mattermost
+COPY --from=webapp --chown=mattermost:mattermost /src/webapp/channels/dist /mattermost/client
+COPY --from=server-bin --chown=mattermost:mattermost /out/ /mattermost/bin/
+
 # Verify binary architecture matches target platform during build
-RUN file /mattermost/bin/mattermost && chown -R mattermost:mattermost /mattermost
+RUN file /mattermost/bin/mattermost
 
 USER mattermost
 WORKDIR /mattermost
