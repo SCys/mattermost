@@ -1133,8 +1133,9 @@ func getFilePreview(c *Context, w http.ResponseWriter, r *http.Request) {
 // shouldProxyOriginal reports whether a full-size image request may be served
 // by Imagor instead of streaming the stored file. It is deliberately
 // conservative: any request that needs byte-exact content (explicit download,
-// Range) or whose source format would lose semantics (animated GIF, SVG,
-// already-compressed WebP/AVIF) falls back to the original file.
+// Range) or whose source format would lose semantics (SVG, already-compressed
+// WebP/AVIF) falls back to the original file. Large animated GIFs are proxied
+// when the client accepts WebP so Imagor can serve a much smaller animated WebP.
 func shouldProxyOriginal(r *http.Request, info *model.FileInfo, forceDownload bool) bool {
 	if forceDownload || info.Path == "" || info.Size < 128*1024 {
 		return false
@@ -1145,12 +1146,73 @@ func shouldProxyOriginal(r *http.Request, info *model.FileInfo, forceDownload bo
 	if !strings.HasPrefix(info.MimeType, "image/") {
 		return false
 	}
+	accept := r.Header.Get("Accept")
 	switch info.MimeType {
-	case "image/gif", "image/svg+xml", "image/webp", "image/avif":
+	case "image/svg+xml", "image/webp", "image/avif":
+		return false
+	case "image/gif":
+		return strings.Contains(accept, "image/webp")
+	}
+	return strings.Contains(accept, "image/webp") || strings.Contains(accept, "image/avif")
+}
+
+func acceptFormatBucket(r *http.Request, info *model.FileInfo) string {
+	accept := r.Header.Get("Accept")
+	if info.MimeType == "image/gif" {
+		if strings.Contains(accept, "image/webp") {
+			return "webp"
+		}
+		return "orig"
+	}
+	if strings.Contains(accept, "image/avif") {
+		return "avif"
+	}
+	if strings.Contains(accept, "image/webp") {
+		return "webp"
+	}
+	return "orig"
+}
+
+func ifNoneMatchMatches(headerVal, etag string) bool {
+	if headerVal == "" || etag == "" {
 		return false
 	}
-	accept := r.Header.Get("Accept")
-	return strings.Contains(accept, "image/webp") || strings.Contains(accept, "image/avif")
+	for part := range strings.SplitSeq(headerVal, ",") {
+		candidate := strings.TrimSpace(part)
+		candidate = strings.TrimPrefix(candidate, "W/")
+		if candidate == etag || candidate == "*" {
+			return true
+		}
+	}
+	return false
+}
+
+func buildImagorURL(imagorURL, prefix string, info *model.FileInfo, variant string) string {
+	var ops string
+	switch variant {
+	case "thumbnail":
+		ops = "fit-in/400x400/filters:quality(75)"
+	case "full":
+		if info.MimeType == "image/gif" {
+			ops = "filters:format(webp):quality(75)"
+		} else {
+			ops = "filters:quality(82)"
+		}
+	default:
+		ops = "fit-in/1600x1600/filters:quality(80)"
+	}
+
+	cleanPath := strings.TrimLeft(info.Path, "/")
+	imagePath := prefix + "/" + cleanPath
+	return fmt.Sprintf("%s/unsafe/%s/%s", imagorURL, ops, imagePath)
+}
+
+func setImagorCacheHeaders(w http.ResponseWriter, etag string) {
+	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+	w.Header().Set("Vary", "Accept")
+	if etag != "" {
+		w.Header().Set("ETag", etag)
+	}
 }
 
 func proxyImagor(c *Context, w http.ResponseWriter, r *http.Request, info *model.FileInfo, variant string, forceDownload bool) bool {
@@ -1167,33 +1229,47 @@ func proxyImagor(c *Context, w http.ResponseWriter, r *http.Request, info *model
 		return false
 	}
 
+	var etag string
+	if info.Id != "" {
+		etag = fmt.Sprintf(`"%s-%s-%s"`, info.Id, variant, acceptFormatBucket(r, info))
+	}
+
+	// Fast-path conditional requests without hitting Imagor.
+	if ifNoneMatchMatches(r.Header.Get("If-None-Match"), etag) {
+		setImagorCacheHeaders(w, etag)
+		w.WriteHeader(http.StatusNotModified)
+		return true
+	}
+
+	// Fast-path HEAD probes (e.g. SingleImageView plugin-rejection check) without
+	// asking Imagor to decode and transfer the image body.
+	if r.Method == http.MethodHead {
+		contentType := info.MimeType
+		switch variant {
+		case "thumbnail":
+			contentType = ThumbnailImageType
+		case "preview":
+			contentType = PreviewImageType
+		}
+		if contentType != "" {
+			w.Header().Set("Content-Type", contentType)
+		}
+		setImagorCacheHeaders(w, etag)
+		if forceDownload {
+			w.Header().Set("Content-Disposition", fmt.Sprintf("attachment;filename=\"%s\"", info.Name))
+		} else {
+			w.Header().Set("Content-Disposition", "inline")
+		}
+		w.WriteHeader(http.StatusOK)
+		return true
+	}
+
 	prefix := "mattermost"
 	if c.App.Config().FileSettings.ImagorPrefix != nil && *c.App.Config().FileSettings.ImagorPrefix != "" {
 		prefix = strings.Trim(*c.App.Config().FileSettings.ImagorPrefix, "/")
 	}
 
-	// Determine sizing for imagor
-	// Thumbnail: fit-in/400x400
-	// Preview: fit-in/1920x1080
-	// Full: no resize, format negotiated through Accept (imagor AUTO_WEBP/AVIF/JPEG)
-	var sizeFilter string
-	switch variant {
-	case "thumbnail":
-		sizeFilter = "fit-in/400x400"
-	case "full":
-		sizeFilter = ""
-	default:
-		sizeFilter = "fit-in/1920x1080"
-	}
-
-	cleanPath := strings.TrimLeft(info.Path, "/")
-	imagePath := prefix + "/" + cleanPath
-	var targetURL string
-	if sizeFilter == "" {
-		targetURL = fmt.Sprintf("%s/unsafe/%s", imagorURL, imagePath)
-	} else {
-		targetURL = fmt.Sprintf("%s/unsafe/%s/%s", imagorURL, sizeFilter, imagePath)
-	}
+	targetURL := buildImagorURL(imagorURL, prefix, info, variant)
 
 	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, targetURL, nil)
 	if err != nil {
@@ -1201,8 +1277,12 @@ func proxyImagor(c *Context, w http.ResponseWriter, r *http.Request, info *model
 		return false
 	}
 
-	// Forward client Accept header to allow Imagor content negotiation (e.g. image/webp)
-	if accept := r.Header.Get("Accept"); accept != "" {
+	// Forward client Accept header to allow Imagor content negotiation (e.g. image/webp).
+	// For animated GIF full-size requests, pin Accept to image/webp so Imagor outputs
+	// fast animated WebP rather than attempting slow animated AVIF encoding.
+	if variant == "full" && info.MimeType == "image/gif" {
+		req.Header.Set("Accept", "image/webp")
+	} else if accept := r.Header.Get("Accept"); accept != "" {
 		req.Header.Set("Accept", accept)
 	}
 
@@ -1220,23 +1300,21 @@ func proxyImagor(c *Context, w http.ResponseWriter, r *http.Request, info *model
 
 	contentType := resp.Header.Get("Content-Type")
 	if contentType == "" {
-		if variant == "thumbnail" {
+		switch variant {
+		case "thumbnail":
 			contentType = ThumbnailImageType
-		} else {
+		case "full":
+			contentType = info.MimeType
+		default:
 			contentType = PreviewImageType
 		}
 	}
 
 	w.Header().Set("Content-Type", contentType)
-	if cacheControl := resp.Header.Get("Cache-Control"); cacheControl != "" {
-		w.Header().Set("Cache-Control", cacheControl)
-	} else {
-		w.Header().Set("Cache-Control", "private, max-age=86400")
+	if contentLength := resp.Header.Get("Content-Length"); contentLength != "" {
+		w.Header().Set("Content-Length", contentLength)
 	}
-
-	if vary := resp.Header.Get("Vary"); vary != "" {
-		w.Header().Set("Vary", vary)
-	}
+	setImagorCacheHeaders(w, etag)
 
 	if forceDownload {
 		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment;filename=\"%s\"", info.Name))
@@ -1341,6 +1419,12 @@ func getPublicFile(c *Context, w http.ResponseWriter, r *http.Request) {
 			map[string]any{"Reason": rejectionReason}, "", http.StatusForbidden)
 		utils.RenderWebAppError(c.App.Config(), w, r, c.Err, c.App.AsymmetricSigningKey())
 		return
+	}
+
+	if shouldProxyOriginal(r, info, false) {
+		if proxyImagor(c, w, r, info, "full", false) {
+			return
+		}
 	}
 
 	fileReader, err := c.App.FileReader(info.Path)
