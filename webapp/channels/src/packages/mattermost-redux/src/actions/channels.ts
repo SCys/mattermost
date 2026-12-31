@@ -708,6 +708,23 @@ export function deleteChannel(channelId: string): ActionFuncAsync {
     };
 }
 
+export function permanentDeleteChannel(channelId: string): ActionFuncAsync {
+    return async (dispatch, getState) => {
+        const channel = getState().entities.channels.channels[channelId];
+        try {
+            await Client4.permanentDeleteChannel(channelId);
+        } catch (error) {
+            forceLogoutIfNecessary(error, dispatch, getState);
+            dispatch(logError(error));
+            return {error};
+        }
+
+        dispatch({type: ChannelTypes.PERMANENT_DELETE_CHANNEL_SUCCESS, data: {id: channelId, team_id: channel?.team_id}});
+
+        return {data: true};
+    };
+}
+
 export function unarchiveChannel(channelId: string, propertyValues?: ChannelPropertyValuePatchItems): ActionFuncAsync {
     return async (dispatch, getState) => {
         try {
@@ -1741,6 +1758,7 @@ export default {
     leaveChannel,
     joinChannel,
     deleteChannel,
+    permanentDeleteChannel,
     unarchiveChannel,
     getChannels,
     autocompleteChannels,

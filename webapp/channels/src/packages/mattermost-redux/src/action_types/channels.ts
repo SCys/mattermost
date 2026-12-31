@@ -17,6 +17,7 @@ export default keyMirror({
     CREATE_CHANNEL_FAILURE: null,
 
     DELETE_CHANNEL_SUCCESS: null,
+    PERMANENT_DELETE_CHANNEL_SUCCESS: null,
     UNARCHIVED_CHANNEL_SUCCESS: null,
 
     GET_CHANNELS_REQUEST: null,

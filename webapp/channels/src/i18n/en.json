@@ -2795,6 +2795,14 @@
     "defaultMessage": "Select a Membership Policy",
     "description": "Title of the modal where a channel admin picks a membership (access control) policy to attach to a channel."
   },
+  "admin.channel_settings.channel_detail.storageDescription": {
+    "defaultMessage": "Breakdown of file storage used by this channel by file type.",
+    "description": ""
+  },
+  "admin.channel_settings.channel_detail.storageTitle": {
+    "defaultMessage": "Channel Storage Usage",
+    "description": ""
+  },
   "admin.channel_settings.channel_detail.syncedGroupsDescription": {
     "defaultMessage": "Add and remove channel members based on their group membership.",
     "description": "Subtitle of the Synced Groups panel on the admin channel configuration page when membership is synchronized from groups."
@@ -2835,6 +2843,14 @@
     "defaultMessage": "Select Public for a channel any user can find and join. {br}Select Private to require channel invitations to join. {br}Use this control to change this channel from public to private or from private to public.",
     "description": "Description of the public/private toggle on the System Console channel configuration page; {br} placeholders insert line breaks."
   },
+  "admin.channel_settings.channel_details.permanentDeleteChannel": {
+    "defaultMessage": "Delete Permanently",
+    "description": ""
+  },
+  "admin.channel_settings.channel_details.permanentDeleteDisabled": {
+    "defaultMessage": "Enable ServiceSettings.EnableAPIChannelDeletion in config to permanently delete channels.",
+    "description": ""
+  },
   "admin.channel_settings.channel_details.policy_enforced_title": {
     "defaultMessage": "Enable attribute based channel access",
     "description": "Title of the toggle on the Channel Management panel that enables attribute-based access control for the channel."
@@ -2866,6 +2882,10 @@
   "admin.channel_settings.channel_list.search_channels_errored": {
     "defaultMessage": "Something went wrong. Try again",
     "description": "Error placeholder shown in the admin console Channels list when the channel search request fails."
+  },
+  "admin.channel_settings.channel_list.storageHeader": {
+    "defaultMessage": "Storage",
+    "description": ""
   },
   "admin.channel_settings.channel_list.teamHeader": {
     "defaultMessage": "Team",
@@ -3043,9 +3063,81 @@
     "defaultMessage": "{siteName} Channels",
     "description": "Page header of the System Console channel management page; {siteName} is the configured site name."
   },
+  "admin.channel_settings.storage_ranking_description": {
+    "defaultMessage": "Channels sorted by total file storage usage across all file types.",
+    "description": ""
+  },
+  "admin.channel_settings.storage_ranking_title": {
+    "defaultMessage": "Channel Storage Usage",
+    "description": ""
+  },
+  "admin.channel_settings.tab_all_channels": {
+    "defaultMessage": "All Channels",
+    "description": ""
+  },
+  "admin.channel_settings.tab_storage_ranking": {
+    "defaultMessage": "Storage Usage Ranking",
+    "description": ""
+  },
   "admin.channel_settings.title": {
     "defaultMessage": "Channels",
     "description": "Title of the panel listing all channels on the System Console channel management page; plural noun."
+  },
+  "admin.channel_storage_ranking.archived_badge": {
+    "defaultMessage": "Archived",
+    "description": ""
+  },
+  "admin.channel_storage_ranking.col_actions": {
+    "defaultMessage": "Actions",
+    "description": ""
+  },
+  "admin.channel_storage_ranking.col_channel": {
+    "defaultMessage": "Channel",
+    "description": ""
+  },
+  "admin.channel_storage_ranking.col_team": {
+    "defaultMessage": "Team",
+    "description": ""
+  },
+  "admin.channel_storage_ranking.col_total": {
+    "defaultMessage": "Total",
+    "description": ""
+  },
+  "admin.channel_storage_ranking.delete_aria": {
+    "defaultMessage": "Permanently delete {name}",
+    "description": ""
+  },
+  "admin.channel_storage_ranking.delete_title": {
+    "defaultMessage": "Delete Permanently",
+    "description": ""
+  },
+  "admin.channel_storage_ranking.empty": {
+    "defaultMessage": "No channels found.",
+    "description": ""
+  },
+  "admin.channel_storage_ranking.error": {
+    "defaultMessage": "Failed to load channel storage usage ranking.",
+    "description": ""
+  },
+  "admin.channel_storage_ranking.include_archived": {
+    "defaultMessage": "Include archived channels",
+    "description": ""
+  },
+  "admin.channel_storage_ranking.next": {
+    "defaultMessage": "Next",
+    "description": ""
+  },
+  "admin.channel_storage_ranking.prev": {
+    "defaultMessage": "Previous",
+    "description": ""
+  },
+  "admin.channel_storage_ranking.range": {
+    "defaultMessage": "{start} - {end} of {total}",
+    "description": ""
+  },
+  "admin.channel_storage_ranking.retry": {
+    "defaultMessage": "Retry",
+    "description": ""
   },
   "admin.channels.filterBy.team.loading": {
     "defaultMessage": "Loading teams",
@@ -20987,6 +21079,10 @@
     "defaultMessage": "{displayName} Board Menu",
     "description": "Aria-label of the channel name dropdown menu button in the channel header; {displayName} is the channel's display name. This is the wording used when the channel is a board."
   },
+  "channel_header.permanent_delete": {
+    "defaultMessage": "Delete Permanently",
+    "description": ""
+  },
   "channel_header.pinnedPosts": {
     "defaultMessage": "Pinned messages",
     "description": "Tooltip of the pin icon button in the channel header; opens the list of pinned messages."
@@ -21006,6 +21102,10 @@
   "channel_header.settings": {
     "defaultMessage": "Settings",
     "description": "Submenu label in the group message header dropdown containing conversation settings (edit header, convert to private channel)."
+  },
+  "channel_header.storage_usage": {
+    "defaultMessage": "Storage Usage",
+    "description": ""
   },
   "channel_header.unarchive": {
     "defaultMessage": "Unarchive Channel",
@@ -22187,6 +22287,18 @@
     "defaultMessage": "Board Settings",
     "description": "Title of the Channel Settings modal. This is the wording used when the channel is a board."
   },
+  "channel_settings.permanent_delete.button": {
+    "defaultMessage": "Delete this channel permanently",
+    "description": ""
+  },
+  "channel_settings.permanent_delete.title": {
+    "defaultMessage": "Permanently Delete Channel",
+    "description": ""
+  },
+  "channel_settings.permanent_delete.warning": {
+    "defaultMessage": "Permanently deleting a channel removes all messages, replies, and uploaded files from the database and file storage. This action cannot be undone.",
+    "description": ""
+  },
   "channel_settings.permissions_policy.action.channel_management_access": {
     "defaultMessage": "Manage channel",
     "description": "Name of a permission action in the permission policy rule editor of the Channel Settings modal, shown as a picker option and in rule summaries. Sentence case. 'Manage' is a verb. The self-exclusion error message quotes this name, so keep the two consistent."
@@ -22659,6 +22771,14 @@
     "defaultMessage": "There have been errors while sharing the board with some workspaces. Please try again.",
     "description": "Error on the Configuration tab when sharing the channel with some remote workspaces failed. This is the wording used when the channel is a board."
   },
+  "channel_settings.storage.description": {
+    "defaultMessage": "Breakdown of file storage used by this channel by file type.",
+    "description": ""
+  },
+  "channel_settings.storage.title": {
+    "defaultMessage": "Storage Usage",
+    "description": ""
+  },
   "channel_settings.tab.archive": {
     "defaultMessage": "Archive Channel",
     "description": "Tab name in the Channel Settings modal sidebar for archiving the channel; compact."
@@ -22683,9 +22803,57 @@
     "defaultMessage": "Permissions Policy",
     "description": "Tab name in the Channel Settings modal sidebar for per-channel permission rules; compact."
   },
+  "channel_settings.tab.storage": {
+    "defaultMessage": "Storage",
+    "description": ""
+  },
   "channel_settings.unknown_error": {
     "defaultMessage": "Something went wrong.",
     "description": "Generic fallback error shown in the Channel Settings modal when a save fails for an unknown reason."
+  },
+  "channel_storage_usage.category.archive": {
+    "defaultMessage": "Archives",
+    "description": ""
+  },
+  "channel_storage_usage.category.audio": {
+    "defaultMessage": "Audio",
+    "description": ""
+  },
+  "channel_storage_usage.category.document": {
+    "defaultMessage": "Documents",
+    "description": ""
+  },
+  "channel_storage_usage.category.image": {
+    "defaultMessage": "Images",
+    "description": ""
+  },
+  "channel_storage_usage.category.other": {
+    "defaultMessage": "Other",
+    "description": ""
+  },
+  "channel_storage_usage.category.video": {
+    "defaultMessage": "Video",
+    "description": ""
+  },
+  "channel_storage_usage.empty": {
+    "defaultMessage": "No files uploaded in this channel yet.",
+    "description": ""
+  },
+  "channel_storage_usage.file_count": {
+    "defaultMessage": "{count, plural, one {# file} other {# files}}",
+    "description": ""
+  },
+  "channel_storage_usage.retry": {
+    "defaultMessage": "Retry",
+    "description": ""
+  },
+  "channel_storage_usage.total_files": {
+    "defaultMessage": "Total files",
+    "description": ""
+  },
+  "channel_storage_usage.total_storage": {
+    "defaultMessage": "Total storage",
+    "description": ""
   },
   "channel_switch_modal.deactivated": {
     "defaultMessage": "Deactivated",
@@ -25654,6 +25822,10 @@
   "generic_icons.settings": {
     "defaultMessage": "Settings Icon",
     "description": "Accessible title of the gear icon used next to settings tabs."
+  },
+  "generic_icons.storage": {
+    "defaultMessage": "Storage Icon",
+    "description": ""
   },
   "generic_icons.success": {
     "defaultMessage": "Success Icon",
@@ -29778,6 +29950,42 @@
   "permalink.show_dialog_warn.title": {
     "defaultMessage": "Join private channel",
     "description": "Title of the confirmation dialog asking whether to join a private channel reached via a message permalink."
+  },
+  "permanent_delete_channel.cancel": {
+    "defaultMessage": "Cancel",
+    "description": ""
+  },
+  "permanent_delete_channel.confirm": {
+    "defaultMessage": "Delete Permanently",
+    "description": ""
+  },
+  "permanent_delete_channel.confirm_label": {
+    "defaultMessage": "Type <code>{channel_name}</code> to confirm permanent deletion:",
+    "description": ""
+  },
+  "permanent_delete_channel.deleting": {
+    "defaultMessage": "Deleting...",
+    "description": ""
+  },
+  "permanent_delete_channel.error": {
+    "defaultMessage": "Failed to permanently delete channel.",
+    "description": ""
+  },
+  "permanent_delete_channel.storage_reclaim": {
+    "defaultMessage": "This will remove <strong>{count, plural, one {# file} other {# files}}</strong> and reclaim <strong>{size}</strong> of storage.",
+    "description": ""
+  },
+  "permanent_delete_channel.title": {
+    "defaultMessage": "Permanently Delete Channel",
+    "description": ""
+  },
+  "permanent_delete_channel.warning_body": {
+    "defaultMessage": "Permanently deleting <strong>{display_name}</strong> will irreversibly delete all messages, replies, and uploaded files and attachments from both the database and file storage.",
+    "description": ""
+  },
+  "permanent_delete_channel.warning_title": {
+    "defaultMessage": "This action cannot be undone",
+    "description": ""
   },
   "persist_notification.confirm": {
     "defaultMessage": "Send",

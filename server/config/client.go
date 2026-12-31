@@ -75,6 +75,7 @@ func GenerateClientConfig(c *model.Config, telemetryID string, license *model.Li
 		props["PasskeyEnrollmentPrompt"] = *c.ServiceSettings.PasskeyEnrollmentPrompt
 	}
 	props["EnableBotAccountCreation"] = strconv.FormatBool(*c.ServiceSettings.EnableBotAccountCreation)
+	props["EnableAPIChannelDeletion"] = strconv.FormatBool(*c.ServiceSettings.EnableAPIChannelDeletion)
 	props["EnableDesktopLandingPage"] = strconv.FormatBool(*c.ServiceSettings.EnableDesktopLandingPage)
 	props["EnableOAuthServiceProvider"] = strconv.FormatBool(*c.ServiceSettings.EnableOAuthServiceProvider)
 	props["GoogleDeveloperKey"] = *c.ServiceSettings.GoogleDeveloperKey

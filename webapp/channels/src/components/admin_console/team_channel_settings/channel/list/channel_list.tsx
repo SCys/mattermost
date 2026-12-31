@@ -5,9 +5,10 @@ import React, {type JSX} from 'react';
 import {FormattedMessage, defineMessages} from 'react-intl';
 import {Link} from 'react-router-dom';
 
-import type {ChannelWithTeamData, ChannelSearchOpts} from '@mattermost/types/channels';
+import type {ChannelWithTeamData, ChannelSearchOpts, ChannelStorageUsage} from '@mattermost/types/channels';
 
 import {debounce} from 'mattermost-redux/actions/helpers';
+import {Client4} from 'mattermost-redux/client';
 import type {ActionResult} from 'mattermost-redux/types/actions';
 
 import DataGrid from 'components/admin_console/data_grid/data_grid';
@@ -18,6 +19,7 @@ import {PAGE_SIZE} from 'components/admin_console/team_channel_settings/abstract
 import {ChannelIcon} from 'components/channel_type_icon';
 
 import {getHistory} from 'utils/browser_history';
+import {fileSizeToString} from 'utils/utils';
 
 import AdminChannelSharedIndicator from './admin_channel_shared_indicator';
 
@@ -40,6 +42,7 @@ interface ChannelListState {
     total: number;
     searchErrored: boolean;
     filters: ChannelSearchOpts;
+    storageUsageByChannel: Record<string, ChannelStorageUsage>;
 }
 
 const ROW_HEIGHT = 40;
@@ -60,6 +63,9 @@ const messages = defineMessages({
 });
 
 export default class ChannelList extends React.PureComponent<ChannelListProps, ChannelListState> {
+    private requestedStorageIds = new Set<string>();
+    private isMountedFlag = false;
+
     constructor(props: ChannelListProps) {
         super(props);
         this.state = {
@@ -70,12 +76,55 @@ export default class ChannelList extends React.PureComponent<ChannelListProps, C
             total: 0,
             searchErrored: false,
             filters: {},
+            storageUsageByChannel: {},
         };
     }
 
     componentDidMount() {
+        this.isMountedFlag = true;
         this.loadPage();
+        this.fetchVisibleStorageUsage();
     }
+
+    componentDidUpdate() {
+        this.fetchVisibleStorageUsage();
+    }
+
+    componentWillUnmount() {
+        this.isMountedFlag = false;
+    }
+
+    getVisibleChannels = (): ChannelWithTeamData[] => {
+        const {data} = this.props;
+        const {channels, term, filters} = this.state;
+        const {startCount, endCount} = this.getPaginationProps();
+        const source = this.isSearching(term, filters) ? channels : data;
+        return source.slice(startCount - 1, endCount);
+    };
+
+    fetchVisibleStorageUsage = async () => {
+        const visible = this.getVisibleChannels();
+        const idsToFetch = visible.map((c) => c.id).filter((id) => !this.requestedStorageIds.has(id));
+        if (idsToFetch.length === 0) {
+            return;
+        }
+        idsToFetch.forEach((id) => this.requestedStorageIds.add(id));
+        try {
+            const usageMap = await Client4.getChannelsStorageUsage(idsToFetch);
+            if (!this.isMountedFlag) {
+                return;
+            }
+            this.setState((prev) => ({
+                storageUsageByChannel: {
+                    ...prev.storageUsageByChannel,
+                    ...usageMap,
+                },
+            }));
+        } catch {
+            // Allow retry on subsequent updates if fetch failed.
+            idsToFetch.forEach((id) => this.requestedStorageIds.delete(id));
+        }
+    };
 
     isSearching = (term: string, filters: ChannelSearchOpts) => {
         return term.length > 0 || Object.keys(filters).length > 0;
@@ -151,6 +200,12 @@ export default class ChannelList extends React.PureComponent<ChannelListProps, C
                 defaultMessage='Management'
             />
         );
+        const storage: JSX.Element = (
+            <FormattedMessage
+                id='admin.channel_settings.channel_list.storageHeader'
+                defaultMessage='Storage'
+            />
+        );
 
         return [
             {
@@ -171,6 +226,12 @@ export default class ChannelList extends React.PureComponent<ChannelListProps, C
                 fixed: true,
             },
             {
+                name: storage,
+                field: 'storage',
+                width: 1,
+                fixed: true,
+            },
+            {
                 name: '',
                 field: 'edit',
                 textAlign: 'right',
@@ -180,11 +241,7 @@ export default class ChannelList extends React.PureComponent<ChannelListProps, C
     };
 
     getRows = (): Row[] => {
-        const {data} = this.props;
-        const {channels, term, filters} = this.state;
-        const {startCount, endCount} = this.getPaginationProps();
-        let channelsToDisplay = this.isSearching(term, filters) ? channels : data;
-        channelsToDisplay = channelsToDisplay.slice(startCount - 1, endCount);
+        const channelsToDisplay = this.getVisibleChannels();
 
         return channelsToDisplay.map((channel) => {
             const iconToDisplay = (
@@ -236,6 +293,14 @@ export default class ChannelList extends React.PureComponent<ChannelListProps, C
                             </span>
                         </span>
                     ),
+                    storage: (() => {
+                        const usage = this.state.storageUsageByChannel[channel.id];
+                        return (
+                            <span className='group-description row-content'>
+                                {usage ? fileSizeToString(usage.total_bytes) : '—'}
+                            </span>
+                        );
+                    })(),
                     edit: (
                         <span
                             className='group-actions TeamList_editRow'

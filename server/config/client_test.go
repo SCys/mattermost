@@ -854,6 +854,20 @@ func TestGenerateClientConfigLockProfileFieldsForEmailUsers(t *testing.T) {
 	}
 }
 
+func TestGenerateClientConfigEnableAPIChannelDeletion(t *testing.T) {
+	t.Parallel()
+	for _, enabled := range []bool{false, true} {
+		t.Run(fmt.Sprintf("enabled=%v", enabled), func(t *testing.T) {
+			config := &model.Config{}
+			config.SetDefaults()
+			config.ServiceSettings.EnableAPIChannelDeletion = new(enabled)
+
+			clientConfig := GenerateClientConfig(config, "", nil)
+			assert.Equal(t, fmt.Sprintf("%v", enabled), clientConfig["EnableAPIChannelDeletion"])
+		})
+	}
+}
+
 func TestGetLimitedClientConfig(t *testing.T) {
 	t.Parallel()
 	testCases := []struct {

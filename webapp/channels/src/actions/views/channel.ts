@@ -14,6 +14,7 @@ import {
     markChannelAsRead,
     unfavoriteChannel,
     deleteChannel as deleteChannelRedux,
+    permanentDeleteChannel as permanentDeleteChannelRedux,
     getChannel as loadChannel,
 } from 'mattermost-redux/actions/channels';
 import * as PostActions from 'mattermost-redux/actions/posts';
@@ -560,6 +561,39 @@ export function deleteChannel(channelId: string): ActionFuncAsync<boolean> {
 
         // Stop notification sounds
         stopTryNotificationRing();
+
+        return {data: true};
+    };
+}
+
+export function permanentDeleteChannel(channelId: string): ActionFuncAsync<boolean> {
+    return async (dispatch, getState) => {
+        const state = getState();
+        const channel = getChannel(state, channelId);
+        if (!channel || channel.id.length !== Constants.CHANNEL_ID_LENGTH) {
+            return {data: false};
+        }
+
+        const currentChannelId = getCurrentChannelId(state);
+        const teamUrl = getCurrentRelativeTeamUrl(state);
+
+        const res = await dispatch(permanentDeleteChannelRedux(channelId));
+        if (res.error) {
+            return {error: res.error};
+        }
+
+        const updatedState = getState();
+        const selectedPost = getSelectedPost(updatedState);
+        const selectedPostId = getSelectedPostId(updatedState);
+        if (selectedPostId && !selectedPost.exists) {
+            dispatch(closeRightHandSide());
+        }
+
+        stopTryNotificationRing();
+
+        if (channelId === currentChannelId && teamUrl) {
+            getHistory().push(teamUrl);
+        }
 
         return {data: true};
     };

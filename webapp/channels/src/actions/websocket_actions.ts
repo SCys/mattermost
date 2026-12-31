@@ -2064,7 +2064,23 @@ function handleChannelCreatedEvent(msg: WebSocketMessages.ChannelCreated): Thunk
 }
 
 function handleChannelDeletedEvent(msg: WebSocketMessages.ChannelDeleted) {
-    dispatch({type: ChannelTypes.RECEIVED_CHANNEL_DELETED, data: {id: msg.data.channel_id, team_id: msg.broadcast.team_id, deleteAt: msg.data.delete_at, viewArchivedChannels: true}});
+    const permanent = Boolean(msg.data.permanent);
+    const state = getState();
+    const currentChannelId = getCurrentChannelId(state);
+    const teamUrl = getCurrentTeamUrl(state);
+    const rhsPost = getSelectedPost(state);
+    const rhsChannelId = getSelectedChannelId(state);
+
+    dispatch({type: ChannelTypes.RECEIVED_CHANNEL_DELETED, data: {id: msg.data.channel_id, team_id: msg.broadcast.team_id, deleteAt: msg.data.delete_at, permanent, viewArchivedChannels: true}});
+
+    if (permanent) {
+        if (rhsChannelId === msg.data.channel_id || rhsPost?.channel_id === msg.data.channel_id) {
+            dispatch(closeRightHandSide());
+        }
+        if (currentChannelId === msg.data.channel_id && teamUrl) {
+            getHistory().push(teamUrl);
+        }
+    }
 }
 
 function handleChannelUnarchivedEvent(msg: WebSocketMessages.ChannelRestored) {

@@ -86,6 +86,8 @@ func (api *API) InitChannel() {
 	api.BaseRoutes.Channels.Handle("/members/{user_id:[A-Za-z0-9]+}/direct/read", api.APISessionRequired(readAllMessages)).Methods(http.MethodPut)
 	api.BaseRoutes.Channels.Handle("/{channel_id:[A-Za-z0-9]+}/scheme", api.APISessionRequired(updateChannelScheme)).Methods(http.MethodPut)
 	api.BaseRoutes.Channels.Handle("/stats/member_count", api.APISessionRequired(getChannelsMemberCount)).Methods(http.MethodPost)
+	api.BaseRoutes.Channels.Handle("/storage_usage", api.APISessionRequired(getChannelsStorageUsageRanking)).Methods(http.MethodGet)
+	api.BaseRoutes.Channels.Handle("/storage_usage", api.APISessionRequired(getChannelsStorageUsageByIds)).Methods(http.MethodPost)
 
 	api.BaseRoutes.ChannelsForTeam.Handle("", api.APISessionRequired(getPublicChannelsForTeam, handlerParamScopedSession)).Methods(http.MethodGet)
 	api.BaseRoutes.ChannelsForTeam.Handle("/deleted", api.APISessionRequired(getDeletedChannelsForTeam)).Methods(http.MethodGet)
@@ -118,6 +120,7 @@ func (api *API) InitChannel() {
 	api.BaseRoutes.Channel.Handle("/restore", api.APISessionRequired(restoreChannel)).Methods(http.MethodPost)
 	api.BaseRoutes.Channel.Handle("", api.APISessionRequired(deleteChannel)).Methods(http.MethodDelete)
 	api.BaseRoutes.Channel.Handle("/stats", api.APISessionRequired(getChannelStats, handlerParamScopedSession)).Methods(http.MethodGet)
+	api.BaseRoutes.Channel.Handle("/storage_usage", api.APISessionRequired(getChannelStorageUsage)).Methods(http.MethodGet)
 	api.BaseRoutes.Channel.Handle("/pinned", api.APISessionRequired(getPinnedPosts, handlerParamScopedSession)).Methods(http.MethodGet)
 	api.BaseRoutes.Channel.Handle("/timezones", api.APISessionRequired(getChannelMembersTimezones)).Methods(http.MethodGet)
 	api.BaseRoutes.Channel.Handle("/members_minus_group_members", api.APISessionRequired(channelMembersMinusGroupMembers)).Methods(http.MethodGet)
@@ -1353,6 +1356,99 @@ func getChannelStats(c *Context, w http.ResponseWriter, r *http.Request) {
 		FilesCount:      filesCount,
 	}
 	if err := json.NewEncoder(w).Encode(stats); err != nil {
+		c.Logger.Warn("Error while writing response", mlog.Err(err))
+	}
+}
+
+func getChannelStorageUsage(c *Context, w http.ResponseWriter, r *http.Request) {
+	c.RequireChannelId()
+	if c.Err != nil {
+		return
+	}
+
+	if ok, _ := c.App.SessionHasPermissionToChannel(c.AppContext, *c.AppContext.Session(), c.Params.ChannelId, model.PermissionReadChannel); !ok {
+		c.SetPermissionError(model.PermissionReadChannel)
+		return
+	}
+
+	usage, err := c.App.GetChannelStorageUsage(c.AppContext, c.Params.ChannelId)
+	if err != nil {
+		c.Err = err
+		return
+	}
+
+	if err := json.NewEncoder(w).Encode(usage); err != nil {
+		c.Logger.Warn("Error while writing response", mlog.Err(err))
+	}
+}
+
+func getChannelsStorageUsageByIds(c *Context, w http.ResponseWriter, r *http.Request) {
+	if c.Err != nil {
+		return
+	}
+
+	permissions := []*model.Permission{
+		model.PermissionSysconsoleReadUserManagementChannels,
+		model.PermissionManageSystem,
+	}
+	if !c.App.SessionHasPermissionToAny(*c.AppContext.Session(), permissions) {
+		c.SetPermissionError(permissions...)
+		return
+	}
+
+	var channelIDs []string
+	if err := json.NewDecoder(r.Body).Decode(&channelIDs); err != nil {
+		c.Err = model.NewAppError("getChannelsStorageUsageByIds", model.PayloadParseError, nil, "", http.StatusBadRequest).Wrap(err)
+		return
+	}
+
+	if len(channelIDs) > 200 {
+		c.Err = model.NewAppError("getChannelsStorageUsageByIds", "api.channel.storage_usage.too_many_ids.app_error", map[string]any{"Max": 200}, "", http.StatusBadRequest)
+		return
+	}
+
+	usageMap, appErr := c.App.GetChannelsStorageUsage(c.AppContext, channelIDs)
+	if appErr != nil {
+		c.Err = appErr
+		return
+	}
+
+	if err := json.NewEncoder(w).Encode(usageMap); err != nil {
+		c.Logger.Warn("Error while writing response", mlog.Err(err))
+	}
+}
+
+func getChannelsStorageUsageRanking(c *Context, w http.ResponseWriter, r *http.Request) {
+	if c.Err != nil {
+		return
+	}
+
+	permissions := []*model.Permission{
+		model.PermissionSysconsoleReadUserManagementChannels,
+		model.PermissionManageSystem,
+	}
+	if !c.App.SessionHasPermissionToAny(*c.AppContext.Session(), permissions) {
+		c.SetPermissionError(permissions...)
+		return
+	}
+
+	includeDeleted := true
+	if raw := r.URL.Query().Get("include_deleted"); raw != "" {
+		parsed, err := strconv.ParseBool(raw)
+		if err != nil {
+			c.SetInvalidParamWithErr("include_deleted", err)
+			return
+		}
+		includeDeleted = parsed
+	}
+
+	ranking, appErr := c.App.GetChannelsStorageUsageRanking(c.AppContext, c.Params.Page, c.Params.PerPage, includeDeleted)
+	if appErr != nil {
+		c.Err = appErr
+		return
+	}
+
+	if err := json.NewEncoder(w).Encode(ranking); err != nil {
 		c.Logger.Warn("Error while writing response", mlog.Err(err))
 	}
 }

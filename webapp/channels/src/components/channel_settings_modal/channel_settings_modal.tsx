@@ -40,6 +40,7 @@ import ChannelSettingsConfigurationTab from './channel_settings_configuration_ta
 import ChannelSettingsInfoTab from './channel_settings_info_tab';
 import ChannelSettingsPermissionsPolicyTab from './channel_settings_permissions_policy_tab';
 import ChannelSettingsPluginTab from './channel_settings_plugin_tab';
+import ChannelSettingsStorageTab from './channel_settings_storage_tab';
 
 import './channel_settings_modal.scss';
 
@@ -69,6 +70,7 @@ const BuiltInTabIds = {
     ACCESS_RULES: 'access_rules',
     PERMISSIONS_POLICY: 'permissions_policy',
     CONFIGURATION: 'configuration',
+    STORAGE: 'storage',
     ARCHIVE: 'archive',
 } as const;
 type BuiltInTabId = typeof BuiltInTabIds[keyof typeof BuiltInTabIds];
@@ -303,6 +305,13 @@ function ChannelSettingsModalBody({channel, isOpen, onExited, focusOriginElement
                 display: shouldShowConfigurationTab,
             },
             {
+                name: BuiltInTabIds.STORAGE,
+                uiName: formatMessage({id: 'channel_settings.tab.storage', defaultMessage: 'Storage'}),
+                icon: 'icon icon-folder-outline',
+                iconTitle: formatMessage({id: 'generic_icons.storage', defaultMessage: 'Storage Icon'}),
+                display: true,
+            },
+            {
                 name: BuiltInTabIds.ARCHIVE,
                 uiName: formatMessage(messages.archiveTab[channelKind]),
                 icon: 'icon icon-archive-outline',
@@ -459,6 +468,12 @@ function ChannelSettingsModalBody({channel, isOpen, onExited, focusOriginElement
         );
     };
 
+    const renderStorageTab = () => {
+        return (
+            <ChannelSettingsStorageTab channel={channel}/>
+        );
+    };
+
     const renderArchiveTab = () => {
         return (
             <ChannelSettingsArchiveTab
@@ -479,6 +494,8 @@ function ChannelSettingsModalBody({channel, isOpen, onExited, focusOriginElement
             return renderPermissionsPolicyTab();
         case BuiltInTabIds.CONFIGURATION:
             return renderConfigurationTab();
+        case BuiltInTabIds.STORAGE:
+            return renderStorageTab();
         case BuiltInTabIds.ARCHIVE:
             return renderArchiveTab();
         default: {

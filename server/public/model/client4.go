@@ -3334,6 +3334,40 @@ func (c *Client4) PermanentDeleteChannel(ctx context.Context, channelId string) 
 	return BuildResponse(r), nil
 }
 
+// GetChannelStorageUsage returns storage usage broken down by file category for a channel.
+func (c *Client4) GetChannelStorageUsage(ctx context.Context, channelId string) (*ChannelStorageUsage, *Response, error) {
+	r, err := c.doAPIGet(ctx, c.channelRoute(channelId).Join("storage_usage"), "")
+	if err != nil {
+		return nil, BuildResponse(r), err
+	}
+	defer closeBody(r)
+	return DecodeJSONFromResponse[*ChannelStorageUsage](r)
+}
+
+// GetChannelsStorageUsage returns storage usage broken down by file category for the given channel IDs.
+func (c *Client4) GetChannelsStorageUsage(ctx context.Context, channelIds []string) (map[string]*ChannelStorageUsage, *Response, error) {
+	r, err := c.doAPIPostJSON(ctx, c.channelsRoute().Join("storage_usage"), channelIds)
+	if err != nil {
+		return nil, BuildResponse(r), err
+	}
+	defer closeBody(r)
+	return DecodeJSONFromResponse[map[string]*ChannelStorageUsage](r)
+}
+
+// GetChannelsStorageUsageRanking returns a paginated list of channels sorted by total file storage usage descending.
+func (c *Client4) GetChannelsStorageUsageRanking(ctx context.Context, page, perPage int, includeDeleted bool) (*ChannelStorageUsageRanking, *Response, error) {
+	values := url.Values{}
+	values.Set("page", strconv.Itoa(page))
+	values.Set("per_page", strconv.Itoa(perPage))
+	values.Set("include_deleted", c.boolString(includeDeleted))
+	r, err := c.doAPIGetWithQuery(ctx, c.channelsRoute().Join("storage_usage"), values, "")
+	if err != nil {
+		return nil, BuildResponse(r), err
+	}
+	defer closeBody(r)
+	return DecodeJSONFromResponse[*ChannelStorageUsageRanking](r)
+}
+
 // MoveChannel moves the channel to the destination team.
 func (c *Client4) MoveChannel(ctx context.Context, channelId, teamId string, force bool) (*Channel, *Response, error) {
 	requestBody := map[string]any{

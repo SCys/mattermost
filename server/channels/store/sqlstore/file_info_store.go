@@ -428,6 +428,28 @@ func (fs SqlFileInfoStore) GetForPermanentDeleteByUser(userId string, limit int)
 	return infos, nil
 }
 
+func (fs SqlFileInfoStore) GetForPermanentDeleteByChannel(channelID string, limit int) ([]*model.FileInfo, error) {
+	// Each arm is its own SELECT, combined with UNION rather than OR, so that the post-based
+	// arm can use the PostId index.
+	inChannel := sq.Select("Id").From("FileInfo").Where(sq.Eq{"ChannelId": channelID})
+	onChannelPosts := sq.Select("Id").
+		From("FileInfo").
+		Where(sq.Expr("PostId IN (?)", sq.Select("Id").From("Posts").Where(sq.Eq{"ChannelId": channelID})))
+
+	query := fs.getQueryBuilder().
+		Select(fs.queryFields...).
+		From("FileInfo").
+		Where(sq.Expr("FileInfo.Id IN (SELECT Id FROM ((?) UNION (?)) AS Ids ORDER BY Id LIMIT ?)",
+			inChannel, onChannelPosts, limit)).
+		OrderBy("FileInfo.Id")
+
+	infos := []*model.FileInfo{}
+	if err := fs.GetMaster().SelectBuilder(&infos, query); err != nil {
+		return nil, errors.Wrapf(err, "failed to find FileInfos to permanently delete for channelId=%s", channelID)
+	}
+	return infos, nil
+}
+
 func (fs SqlFileInfoStore) AttachToPost(rctx request.CTX, fileId, postId, channelId, creatorId string) error {
 	query := fs.getQueryBuilder().
 		Update("FileInfo").
@@ -784,6 +806,188 @@ func (fs SqlFileInfoStore) GetStorageUsage(_, includeDeleted bool) (int64, error
 		return int64(0), errors.Wrap(err, "failed to get storage usage")
 	}
 	return size, nil
+}
+
+func (fs SqlFileInfoStore) GetStorageUsageByChannels(channelIDs []string) (map[string]*model.ChannelStorageUsage, error) {
+	result := make(map[string]*model.ChannelStorageUsage, len(channelIDs))
+	if len(channelIDs) == 0 {
+		return result, nil
+	}
+
+	uniqueIDs := make([]string, 0, len(channelIDs))
+	for _, id := range channelIDs {
+		if id == "" {
+			continue
+		}
+		if _, exists := result[id]; exists {
+			continue
+		}
+		result[id] = model.NewEmptyChannelStorageUsage(id)
+		uniqueIDs = append(uniqueIDs, id)
+	}
+
+	if len(uniqueIDs) == 0 {
+		return result, nil
+	}
+
+	query := fs.getQueryBuilder().
+		Select(
+			"ChannelId",
+			"LOWER(COALESCE(MimeType, '')) AS MimeType",
+			"LOWER(COALESCE(Extension, '')) AS Extension",
+			"COALESCE(SUM(Size), 0) AS Bytes",
+			"COUNT(*) AS FileCount",
+		).
+		From("FileInfo").
+		Where(sq.Eq{
+			"DeleteAt":  0,
+			"ChannelId": uniqueIDs,
+		}).
+		GroupBy("ChannelId", "LOWER(COALESCE(MimeType, ''))", "LOWER(COALESCE(Extension, ''))")
+
+	type usageRow struct {
+		ChannelId string `db:"channelid"`
+		MimeType  string `db:"mimetype"`
+		Extension string `db:"extension"`
+		Bytes     int64  `db:"bytes"`
+		FileCount int64  `db:"filecount"`
+	}
+
+	rows := []usageRow{}
+	if err := fs.GetReplica().SelectBuilder(&rows, query); err != nil {
+		return nil, errors.Wrap(err, "failed to get storage usage by channels")
+	}
+
+	catIndex := make(map[string]int, len(model.AllFileCategories))
+	for i, cat := range model.AllFileCategories {
+		catIndex[cat] = i
+	}
+
+	for _, row := range rows {
+		usage, ok := result[row.ChannelId]
+		if !ok {
+			continue
+		}
+		cat := model.ClassifyFileCategory(row.MimeType, row.Extension)
+		idx := catIndex[cat]
+		usage.TotalBytes += row.Bytes
+		usage.TotalFiles += row.FileCount
+		usage.ByCategory[idx].Bytes += row.Bytes
+		usage.ByCategory[idx].FileCount += row.FileCount
+	}
+
+	return result, nil
+}
+
+func (fs SqlFileInfoStore) GetChannelsStorageUsageRanking(page, perPage int, includeDeleted bool) (*model.ChannelStorageUsageRanking, error) {
+	if perPage < 0 {
+		return nil, store.NewErrLimitExceeded("perPage", perPage, "value used in pagination while getting channel storage usage ranking")
+	} else if page < 0 {
+		return nil, store.NewErrLimitExceeded("page", page, "value used in pagination while getting channel storage usage ranking")
+	}
+
+	countQuery := fs.getQueryBuilder().
+		Select("COUNT(*)").
+		From("Channels c").
+		Where(sq.Eq{"c.Type": []model.ChannelType{model.ChannelTypeOpen, model.ChannelTypePrivate}})
+
+	if !includeDeleted {
+		countQuery = countQuery.Where(sq.Eq{"c.DeleteAt": 0})
+	}
+
+	var totalCount int64
+	if err := fs.GetReplica().GetBuilder(&totalCount, countQuery); err != nil {
+		return nil, errors.Wrap(err, "failed to count channels for storage usage ranking")
+	}
+
+	if perPage == 0 || totalCount == 0 {
+		return &model.ChannelStorageUsageRanking{
+			Channels:   []*model.ChannelStorageUsageWithInfo{},
+			TotalCount: totalCount,
+		}, nil
+	}
+
+	rankQuery := fs.getQueryBuilder().
+		Select(
+			"c.Id AS ChannelId",
+			"c.Name AS ChannelName",
+			"c.DisplayName AS ChannelDisplayName",
+			"c.Type AS ChannelType",
+			"c.DeleteAt AS ChannelDeleteAt",
+			"c.TeamId AS TeamId",
+			"COALESCE(t.Name, '') AS TeamName",
+			"COALESCE(t.DisplayName, '') AS TeamDisplayName",
+			"COALESCE(SUM(fi.Size), 0) AS TotalBytes",
+			"COUNT(fi.Id) AS TotalFiles",
+		).
+		From("Channels c").
+		LeftJoin("Teams t ON c.TeamId = t.Id").
+		LeftJoin("FileInfo fi ON fi.ChannelId = c.Id AND fi.DeleteAt = 0").
+		Where(sq.Eq{"c.Type": []model.ChannelType{model.ChannelTypeOpen, model.ChannelTypePrivate}})
+
+	if !includeDeleted {
+		rankQuery = rankQuery.Where(sq.Eq{"c.DeleteAt": 0})
+	}
+
+	rankQuery = rankQuery.
+		GroupBy("c.Id", "c.Name", "c.DisplayName", "c.Type", "c.DeleteAt", "c.TeamId", "t.Name", "t.DisplayName").
+		OrderBy("TotalBytes DESC", "c.DisplayName ASC", "c.Id ASC").
+		Limit(uint64(perPage)).
+		Offset(uint64(page * perPage))
+
+	type rankRow struct {
+		ChannelId          string            `db:"channelid"`
+		ChannelName        string            `db:"channelname"`
+		ChannelDisplayName string            `db:"channeldisplayname"`
+		ChannelType        model.ChannelType `db:"channeltype"`
+		ChannelDeleteAt    int64             `db:"channeldeleteat"`
+		TeamId             string            `db:"teamid"`
+		TeamName           string            `db:"teamname"`
+		TeamDisplayName    string            `db:"teamdisplayname"`
+		TotalBytes         int64             `db:"totalbytes"`
+		TotalFiles         int64             `db:"totalfiles"`
+	}
+
+	rows := []rankRow{}
+	if err := fs.GetReplica().SelectBuilder(&rows, rankQuery); err != nil {
+		return nil, errors.Wrap(err, "failed to get channels storage usage ranking")
+	}
+
+	channelIDs := make([]string, len(rows))
+	for i, row := range rows {
+		channelIDs[i] = row.ChannelId
+	}
+
+	usageMap, err := fs.GetStorageUsageByChannels(channelIDs)
+	if err != nil {
+		return nil, err
+	}
+
+	channels := make([]*model.ChannelStorageUsageWithInfo, len(rows))
+	for i, row := range rows {
+		usage := usageMap[row.ChannelId]
+		if usage == nil {
+			usage = model.NewEmptyChannelStorageUsage(row.ChannelId)
+		}
+		channels[i] = &model.ChannelStorageUsageWithInfo{
+			ChannelId:          row.ChannelId,
+			ChannelName:        row.ChannelName,
+			ChannelDisplayName: row.ChannelDisplayName,
+			ChannelType:        row.ChannelType,
+			ChannelDeleteAt:    row.ChannelDeleteAt,
+			TeamId:             row.TeamId,
+			TeamName:           row.TeamName,
+			TeamDisplayName:    row.TeamDisplayName,
+			TotalBytes:         usage.TotalBytes,
+			TotalFiles:         usage.TotalFiles,
+			ByCategory:         usage.ByCategory,
+		}
+	}
+
+	return &model.ChannelStorageUsageRanking{
+		Channels:   channels,
+		TotalCount: totalCount,
+	}, nil
 }
 
 func (fs SqlFileInfoStore) RestoreForPostByIds(rctx request.CTX, postId string, fileIDs []string) error {

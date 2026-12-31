@@ -63,6 +63,20 @@ function removeChannelFromSet(state: RelationOneToManyUnique<Team, Channel>, act
     };
 }
 
+function removeChannelFromAllTeams(state: RelationOneToManyUnique<Team, Channel>, channelId: string): RelationOneToManyUnique<Team, Channel> {
+    let changed = false;
+    const nextState: RelationOneToManyUnique<Team, Channel> = {...state};
+    for (const [teamId, channelSet] of Object.entries(state)) {
+        if (channelSet?.has(channelId)) {
+            const nextSet = new Set(channelSet);
+            nextSet.delete(channelId);
+            nextState[teamId] = nextSet;
+            changed = true;
+        }
+    }
+    return changed ? nextState : state;
+}
+
 function currentChannelId(state = '', action: MMReduxAction) {
     switch (action.type) {
     case ChannelTypes.SELECT_CHANNEL:
@@ -122,10 +136,16 @@ function channels(state: IDMappedObjects<Channel> = {}, action: MMReduxAction) {
         return nextState;
     }
     case ChannelTypes.RECEIVED_CHANNEL_DELETED: {
-        const {id, deleteAt} = action.data;
+        const {id, deleteAt, permanent} = action.data;
 
         if (!state[id]) {
             return state;
+        }
+
+        if (permanent) {
+            const nextState = {...state};
+            Reflect.deleteProperty(nextState, id);
+            return nextState;
         }
 
         return {
@@ -135,6 +155,15 @@ function channels(state: IDMappedObjects<Channel> = {}, action: MMReduxAction) {
                 delete_at: deleteAt,
             },
         };
+    }
+    case ChannelTypes.PERMANENT_DELETE_CHANNEL_SUCCESS: {
+        const id = action.data?.id;
+        if (!id || !state[id]) {
+            return state;
+        }
+        const nextState = {...state};
+        Reflect.deleteProperty(nextState, id);
+        return nextState;
     }
     case ChannelTypes.RECEIVED_CHANNEL_UNARCHIVED: {
         const {id} = action.data;
@@ -240,6 +269,18 @@ function channelsInTeam(state: ChannelsState['channelsInTeam'] = {}, action: MMR
     case ChannelTypes.LEAVE_CHANNEL: {
         if (action.data) {
             return removeChannelFromSet(state, action);
+        }
+        return state;
+    }
+    case ChannelTypes.PERMANENT_DELETE_CHANNEL_SUCCESS: {
+        if (action.data?.id) {
+            return removeChannelFromAllTeams(state, action.data.id);
+        }
+        return state;
+    }
+    case ChannelTypes.RECEIVED_CHANNEL_DELETED: {
+        if (action.data?.permanent && action.data.id) {
+            return removeChannelFromAllTeams(state, action.data.id);
         }
         return state;
     }
@@ -436,9 +477,19 @@ export function myMembers(state: RelationOneToOne<Channel, ChannelMembership> = 
             [action.data.channel_id]: member,
         };
     }
-    case ChannelTypes.LEAVE_CHANNEL: {
+    case ChannelTypes.LEAVE_CHANNEL:
+    case ChannelTypes.PERMANENT_DELETE_CHANNEL_SUCCESS: {
         const nextState = {...state};
         if (action.data) {
+            Reflect.deleteProperty(nextState, action.data.id);
+            return nextState;
+        }
+
+        return state;
+    }
+    case ChannelTypes.RECEIVED_CHANNEL_DELETED: {
+        if (action.data?.permanent && state[action.data.id]) {
+            const nextState = {...state};
             Reflect.deleteProperty(nextState, action.data.id);
             return nextState;
         }
@@ -569,6 +620,22 @@ function membersInChannel(state: RelationOneToOne<Channel, Record<string, Channe
     case UserTypes.PROFILE_NO_LONGER_VISIBLE:
         return removeMemberFromChannels(state, action);
 
+    case ChannelTypes.PERMANENT_DELETE_CHANNEL_SUCCESS: {
+        if (action.data?.id && state[action.data.id]) {
+            const nextState = {...state};
+            Reflect.deleteProperty(nextState, action.data.id);
+            return nextState;
+        }
+        return state;
+    }
+    case ChannelTypes.RECEIVED_CHANNEL_DELETED: {
+        if (action.data?.permanent && state[action.data.id]) {
+            const nextState = {...state};
+            Reflect.deleteProperty(nextState, action.data.id);
+            return nextState;
+        }
+        return state;
+    }
     case ChannelTypes.LEAVE_CHANNEL:
     case ChannelTypes.REMOVE_MEMBER_FROM_CHANNEL:
     case UserTypes.RECEIVED_PROFILE_NOT_IN_CHANNEL: {
@@ -712,6 +779,22 @@ function channelsMemberCount(state: Record<string, number> = {}, action: MMRedux
             ...memberCount,
         };
     }
+    case ChannelTypes.PERMANENT_DELETE_CHANNEL_SUCCESS: {
+        if (action.data?.id && state[action.data.id]) {
+            const nextState = {...state};
+            Reflect.deleteProperty(nextState, action.data.id);
+            return nextState;
+        }
+        return state;
+    }
+    case ChannelTypes.RECEIVED_CHANNEL_DELETED: {
+        if (action.data?.permanent && state[action.data.id]) {
+            const nextState = {...state};
+            Reflect.deleteProperty(nextState, action.data.id);
+            return nextState;
+        }
+        return state;
+    }
     case UserTypes.LOGOUT_SUCCESS:
         return {};
     default:
@@ -818,6 +901,9 @@ function totalCount(state = 0, action: MMReduxAction) {
     case ChannelTypes.RECEIVED_TOTAL_CHANNEL_COUNT: {
         return action.data;
     }
+    case ChannelTypes.PERMANENT_DELETE_CHANNEL_SUCCESS: {
+        return state > 0 ? state - 1 : 0;
+    }
     default:
         return state;
     }
@@ -841,6 +927,22 @@ export function manuallyUnread(state: RelationOneToOne<Channel, boolean> = {}, a
     case ChannelTypes.ADD_MANUALLY_UNREAD:
     case ChannelTypes.POST_UNREAD_SUCCESS: {
         return {...state, [action.data.channelId]: true};
+    }
+    case ChannelTypes.PERMANENT_DELETE_CHANNEL_SUCCESS: {
+        if (action.data?.id && state[action.data.id]) {
+            const newState = {...state};
+            delete newState[action.data.id];
+            return newState;
+        }
+        return state;
+    }
+    case ChannelTypes.RECEIVED_CHANNEL_DELETED: {
+        if (action.data?.permanent && state[action.data.id]) {
+            const newState = {...state};
+            delete newState[action.data.id];
+            return newState;
+        }
+        return state;
     }
     default:
         return state;
@@ -940,9 +1042,19 @@ function roles(state: RelationOneToOne<Channel, Set<string>> = {}, action: MMRed
 
         return state;
     }
-    case ChannelTypes.LEAVE_CHANNEL: {
+    case ChannelTypes.LEAVE_CHANNEL:
+    case ChannelTypes.PERMANENT_DELETE_CHANNEL_SUCCESS: {
         const nextState = {...state};
         if (action.data) {
+            Reflect.deleteProperty(nextState, action.data.id);
+            return nextState;
+        }
+
+        return state;
+    }
+    case ChannelTypes.RECEIVED_CHANNEL_DELETED: {
+        if (action.data?.permanent && state[action.data.id]) {
+            const nextState = {...state};
             Reflect.deleteProperty(nextState, action.data.id);
             return nextState;
         }

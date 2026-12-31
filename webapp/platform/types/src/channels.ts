@@ -330,3 +330,37 @@ export type ChannelSearchOpts = {
     exclude_access_control_policy_enforced?: boolean;
     parent_access_control_policy_id?: string;
 };
+
+export type FileStorageCategory = 'video' | 'audio' | 'image' | 'document' | 'archive' | 'other';
+
+export type StorageCategoryUsage = {
+    category: FileStorageCategory;
+    bytes: number;
+    file_count: number;
+};
+
+export type ChannelStorageUsage = {
+    channel_id: string;
+    total_bytes: number;
+    total_files: number;
+    by_category: StorageCategoryUsage[];
+};
+
+export type ChannelStorageUsageWithInfo = {
+    channel_id: string;
+    channel_name: string;
+    channel_display_name: string;
+    channel_type: ChannelType;
+    channel_delete_at: number;
+    team_id: string;
+    team_name: string;
+    team_display_name: string;
+    total_bytes: number;
+    total_files: number;
+    by_category: StorageCategoryUsage[];
+};
+
+export type ChannelStorageUsageRanking = {
+    channels: ChannelStorageUsageWithInfo[];
+    total_count: number;
+};

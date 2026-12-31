@@ -50,6 +50,7 @@ export type ClientConfig = {
     DisableWakeUpReconnectHandler: string;
     EmailNotificationContentsType: string;
     EnableAskCommunityLink: string;
+    EnableAPIChannelDeletion?: string;
     EnableBanner: string;
     EnableBotAccountCreation: string;
     EnableChannelViewedMessages: string;

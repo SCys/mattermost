@@ -2890,6 +2890,38 @@ func (a *App) GetChannelFileCount(rctx request.CTX, channelID string) (int64, *m
 	return count, nil
 }
 
+func (a *App) GetChannelStorageUsage(rctx request.CTX, channelID string) (*model.ChannelStorageUsage, *model.AppError) {
+	usageMap, err := a.Srv().Store().FileInfo().GetStorageUsageByChannels([]string{channelID})
+	if err != nil {
+		return nil, model.NewAppError("GetChannelStorageUsage", "app.channel.get_storage_usage.app_error", nil, "", http.StatusInternalServerError).Wrap(err)
+	}
+
+	usage, ok := usageMap[channelID]
+	if !ok || usage == nil {
+		return model.NewEmptyChannelStorageUsage(channelID), nil
+	}
+
+	return usage, nil
+}
+
+func (a *App) GetChannelsStorageUsage(rctx request.CTX, channelIDs []string) (map[string]*model.ChannelStorageUsage, *model.AppError) {
+	usageMap, err := a.Srv().Store().FileInfo().GetStorageUsageByChannels(channelIDs)
+	if err != nil {
+		return nil, model.NewAppError("GetChannelsStorageUsage", "app.channel.get_storage_usage.app_error", nil, "", http.StatusInternalServerError).Wrap(err)
+	}
+
+	return usageMap, nil
+}
+
+func (a *App) GetChannelsStorageUsageRanking(rctx request.CTX, page, perPage int, includeDeleted bool) (*model.ChannelStorageUsageRanking, *model.AppError) {
+	ranking, err := a.Srv().Store().FileInfo().GetChannelsStorageUsageRanking(page, perPage, includeDeleted)
+	if err != nil {
+		return nil, model.NewAppError("GetChannelsStorageUsageRanking", "app.channel.get_storage_usage.app_error", nil, "", http.StatusInternalServerError).Wrap(err)
+	}
+
+	return ranking, nil
+}
+
 func (a *App) GetChannelGuestCount(rctx request.CTX, channelID string) (int64, *model.AppError) {
 	count, err := a.Srv().Store().Channel().GetGuestCount(channelID, true)
 	if err != nil {
@@ -4003,7 +4035,45 @@ func (a *App) ViewChannel(rctx request.CTX, view *model.ChannelView, userID stri
 	return a.MarkChannelsAsViewed(rctx, channelIDs, userID, currentSessionId, collapsedThreadsSupported, a.IsCRTEnabledForUser(rctx, userID))
 }
 
+// permanentDeleteChannelFiles removes every file belonging to the channel (directly via
+// ChannelId or indirectly via Posts in the channel) from the file store, deleting each
+// FileInfo row only once its files are gone so a failure leaves it to be retried.
+func (a *App) permanentDeleteChannelFiles(rctx request.CTX, channelID string) error {
+	const batchSize = 1000
+	for {
+		infos, err := a.Srv().Store().FileInfo().GetForPermanentDeleteByChannel(channelID, batchSize)
+		if err != nil {
+			return err
+		}
+
+		if len(infos) == 0 {
+			return nil
+		}
+
+		for _, info := range infos {
+			for _, path := range []string{info.Path, info.PreviewPath, info.ThumbnailPath} {
+				if path == "" {
+					continue
+				}
+				if appErr := a.RemoveFileFromFileStore(rctx, path); appErr != nil && appErr.StatusCode != http.StatusNotFound {
+					return fmt.Errorf("failed to remove the files of FileInfo with id=%s: %w", info.Id, appErr)
+				}
+			}
+
+			if err := a.Srv().Store().FileInfo().PermanentDelete(rctx, info.Id); err != nil {
+				return err
+			}
+		}
+	}
+}
+
 func (a *App) PermanentDeleteChannel(rctx request.CTX, channel *model.Channel) *model.AppError {
+	// Delete channel files BEFORE posts so legacy FileInfo rows linked only by PostId
+	// are still discoverable via the Posts subquery.
+	if err := a.permanentDeleteChannelFiles(rctx, channel.Id); err != nil {
+		return model.NewAppError("PermanentDeleteChannel", "app.channel.permanent_delete_files.app_error", nil, "", http.StatusInternalServerError).Wrap(err)
+	}
+
 	if err := a.Srv().Store().Post().PermanentDeleteByChannel(rctx, channel.Id); err != nil {
 		return model.NewAppError("PermanentDeleteChannel", "app.post.permanent_delete_by_channel.app_error", nil, "", http.StatusInternalServerError).Wrap(err)
 	}
@@ -4050,6 +4120,7 @@ func (a *App) PermanentDeleteChannel(rctx request.CTX, channel *model.Channel) *
 	}
 	message.Add("channel_id", channel.Id)
 	message.Add("delete_at", deleteAt)
+	message.Add("permanent", true)
 	a.Publish(message)
 
 	return nil

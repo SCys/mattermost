@@ -3,7 +3,7 @@
 
 import cloneDeep from 'lodash/cloneDeep';
 import React, {type JSX} from 'react';
-import {FormattedMessage} from 'react-intl';
+import {FormattedMessage, defineMessage} from 'react-intl';
 
 import type {AccessControlPolicy, AccessControlPolicyRule} from '@mattermost/types/access_control';
 import {getMembershipRule, buildRulesWithMembership, getAutoAddFromRules, autoAddModeForToggle} from '@mattermost/types/access_control';
@@ -22,9 +22,12 @@ import type {ActionResult} from 'mattermost-redux/types/actions';
 import {excludeSessionAttributes} from 'components/admin_console/access_control/editors/shared';
 import BlockableLink from 'components/admin_console/blockable_link';
 import ChannelAccessRulesConfirmModal from 'components/channel_settings_modal/channel_access_rules_confirm_modal';
+import ChannelStorageUsagePanel from 'components/channel_storage_usage/channel_storage_usage';
 import ConfirmModal from 'components/confirm_modal';
 import FormError from 'components/form_error';
+import PermanentDeleteChannelModal from 'components/permanent_delete_channel_modal/permanent_delete_channel_modal';
 import AdminHeader from 'components/widgets/admin_console/admin_header';
+import AdminPanel from 'components/widgets/admin_console/admin_panel';
 
 import {getHistory} from 'utils/browser_history';
 import Constants, {JobTypes} from 'utils/constants';
@@ -61,6 +64,7 @@ export interface ChannelDetailsProps {
     abacSupported: boolean;
     channelAttributesEnabled?: boolean;
     channelAttributesRequiredEnabled?: boolean;
+    enableAPIChannelDeletion?: boolean;
     isDisabled?: boolean;
     actions: ChannelDetailsActions;
 }
@@ -92,6 +96,7 @@ interface ChannelDetailsState {
     teamScheme?: Scheme;
     isLocalArchived: boolean;
     showArchiveConfirmModal: boolean;
+    showPermanentDeleteModal: boolean;
     policyToggled: boolean;
     accessControlPolicy?: AccessControlPolicy;
     accessControlPolicies: AccessControlPolicy[];
@@ -188,6 +193,7 @@ export default class ChannelDetails extends React.PureComponent<ChannelDetailsPr
             teamScheme: props.teamScheme,
             isLocalArchived: props.channel?.delete_at !== 0,
             showArchiveConfirmModal: false,
+            showPermanentDeleteModal: false,
             policyToggled: false,
             accessControlPolicy: undefined,
             accessControlPolicies: [],
@@ -1582,9 +1588,31 @@ export default class ChannelDetails extends React.PureComponent<ChannelDetailsPr
                             channel={channel}
                             team={team}
                             onToggleArchive={this.onToggleArchive}
+                            onPermanentDelete={() => this.setState({showPermanentDeleteModal: true})}
+                            enableAPIChannelDeletion={this.props.enableAPIChannelDeletion}
+                            isDefault={isDefault}
                             isArchived={isLocalArchived}
                             isDisabled={this.props.isDisabled}
                         />
+                        <AdminPanel
+                            id='channel_storage'
+                            title={defineMessage({id: 'admin.channel_settings.channel_detail.storageTitle', defaultMessage: 'Channel Storage Usage'})}
+                            subtitle={defineMessage({id: 'admin.channel_settings.channel_detail.storageDescription', defaultMessage: 'Breakdown of file storage used by this channel by file type.'})}
+                        >
+                            <div className='AdminChannelDetails'>
+                                <ChannelStorageUsagePanel channelId={channel.id}/>
+                            </div>
+                        </AdminPanel>
+                        {this.state.showPermanentDeleteModal && (
+                            <PermanentDeleteChannelModal
+                                channel={channel}
+                                onExited={() => this.setState({showPermanentDeleteModal: false})}
+                                onDeleted={() => {
+                                    this.props.actions.setNavigationBlocked(false);
+                                    getHistory().push('/admin_console/user_management/channels');
+                                }}
+                            />
+                        )}
                         <ConfirmModal
                             show={showArchiveConfirmModal}
                             title={

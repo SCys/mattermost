@@ -4,11 +4,13 @@
 import type {ReactNode} from 'react';
 import React from 'react';
 import {FormattedMessage} from 'react-intl';
+import {useSelector} from 'react-redux';
 
 import type {Channel} from '@mattermost/types/channels';
 import type {UserProfile} from '@mattermost/types/users';
 
 import {Permissions} from 'mattermost-redux/constants';
+import {getConfig} from 'mattermost-redux/selectors/entities/general';
 import {isGuest} from 'mattermost-redux/utils/user_utils';
 
 import ChannelMoveToSubMenu from 'components/channel_move_to_sub_menu';
@@ -19,15 +21,19 @@ import ChannelPermissionGate from 'components/permissions_gates/channel_permissi
 import {useChannelKind} from 'hooks/useChannelKind';
 import {Constants} from 'utils/constants';
 
+import type {GlobalState} from 'types/store';
+
 import MenuItemArchiveChannel from '../menu_items/archive_channel';
 import MenuItemAutotranslation from '../menu_items/autotranslation';
 import MenuItemChannelBookmarks from '../menu_items/channel_bookmarks_submenu';
 import MenuItemChannelSettings from '../menu_items/channel_settings_menu';
+import MenuItemChannelStorage from '../menu_items/channel_storage';
 import MenuItemCloseChannel from '../menu_items/close_channel';
 import MenuItemGroupsMenuItems from '../menu_items/groups';
 import MenuItemLeaveChannel from '../menu_items/leave_channel';
 import MenuItemNotification from '../menu_items/notification';
 import MenuItemOpenMembersRHS from '../menu_items/open_members_rhs';
+import MenuItemPermanentDeleteChannel from '../menu_items/permanent_delete_channel';
 import MenuItemPluginItems from '../menu_items/plugins_submenu';
 import MenuItemToggleFavoriteChannel from '../menu_items/toggle_favorite_channel';
 import MenuItemToggleInfo from '../menu_items/toggle_info';
@@ -62,6 +68,7 @@ const ChannelHeaderPublicMenu = ({channel, user, isMuted, isDefault, isMobile, i
     // reach through the permission selectors, so ask it here. An archived channel mounts
     // no composer to prefetch it.
     const managementAllowedByPolicy = useChannelManagementAccess(isArchived ? channel.id : '');
+    const enableAPIChannelDeletion = useSelector((state: GlobalState) => getConfig(state).EnableAPIChannelDeletion === 'true');
 
     return (
         <>
@@ -95,6 +102,9 @@ const ChannelHeaderPublicMenu = ({channel, user, isMuted, isDefault, isMobile, i
                     channel={channel}
                 />
             )}
+            <MenuItemChannelStorage
+                channel={channel}
+            />
             <Menu.Separator/>
             {isMobile && (
                 <>
@@ -212,6 +222,18 @@ const ChannelHeaderPublicMenu = ({channel, user, isMuted, isDefault, isMobile, i
                     <MenuItemUnarchiveChannel
                         channel={channel}
                         kind={channelKind}
+                    />
+                </ChannelPermissionGate>
+            )}
+
+            {enableAPIChannelDeletion && !isDefault && (
+                <ChannelPermissionGate
+                    channelId={channel.id}
+                    teamId={channel.team_id}
+                    permissions={[channelDeletePermission]}
+                >
+                    <MenuItemPermanentDeleteChannel
+                        channel={channel}
                     />
                 </ChannelPermissionGate>
             )}

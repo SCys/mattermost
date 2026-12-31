@@ -21,6 +21,7 @@ import type {GlobalState} from 'types/store';
 import MenuItemAutotranslation from '../menu_items/autotranslation';
 import MenuItemChannelBookmarks from '../menu_items/channel_bookmarks_submenu';
 import MenuItemChannelSettings from '../menu_items/channel_settings_menu';
+import MenuItemChannelStorage from '../menu_items/channel_storage';
 import CloseMessage from '../menu_items/close_message';
 import EditConversationHeader from '../menu_items/edit_conversation_header';
 import MenuItemPluginItems from '../menu_items/plugins_submenu';
@@ -80,6 +81,9 @@ const ChannelHeaderDirectMenu = ({channel, user, isMuted, isMobile, isFavorite, 
                     channel={channel}
                 />
             )}
+            <MenuItemChannelStorage
+                channel={channel}
+            />
             <Menu.Separator/>
             {!isGuest(user.roles) && isChannelBookmarksEnabled && (
                 <MenuItemChannelBookmarks

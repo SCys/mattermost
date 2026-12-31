@@ -71,6 +71,95 @@ describe('channels', () => {
 
             expect(nextState).toBe(state);
         });
+
+        test('should remove channel across slices when permanent is true even with empty team_id', () => {
+            const state = deepFreeze(channelsReducer(makeInitialState({
+                channels: {
+                    channel1: {id: 'channel1', team_id: 'team1'},
+                    channel2: {id: 'channel2', team_id: 'team1'},
+                },
+                channelsInTeam: {
+                    team1: new Set(['channel1', 'channel2']),
+                },
+                myMembers: {
+                    channel1: {channel_id: 'channel1', user_id: 'user1'},
+                },
+                roles: {
+                    channel1: new Set(['channel_user']),
+                },
+                membersInChannel: {
+                    channel1: {user1: {channel_id: 'channel1', user_id: 'user1'}},
+                },
+                manuallyUnread: {
+                    channel1: true,
+                },
+                totalCount: 2,
+            }), {} as AnyAction));
+
+            const nextState = channelsReducer(state, {
+                type: ChannelTypes.RECEIVED_CHANNEL_DELETED,
+                data: {
+                    id: 'channel1',
+                    team_id: '',
+                    deleteAt: 1000,
+                    permanent: true,
+                },
+            });
+
+            expect(nextState.channels.channel1).toBeUndefined();
+            expect(nextState.channels.channel2).toBeDefined();
+            expect(nextState.channelsInTeam.team1.has('channel1')).toBe(false);
+            expect(nextState.channelsInTeam.team1.has('channel2')).toBe(true);
+            expect(nextState.channelsInTeam['']).toBeUndefined();
+            expect(nextState.myMembers.channel1).toBeUndefined();
+            expect(nextState.roles.channel1).toBeUndefined();
+            expect(nextState.membersInChannel.channel1).toBeUndefined();
+            expect(nextState.manuallyUnread.channel1).toBeUndefined();
+            expect(nextState.totalCount).toBe(2);
+        });
+    });
+
+    describe('PERMANENT_DELETE_CHANNEL_SUCCESS', () => {
+        test('should remove channel and decrement totalCount', () => {
+            const state = deepFreeze(channelsReducer(makeInitialState({
+                channels: {
+                    channel1: {id: 'channel1', team_id: 'team1'},
+                    channel2: {id: 'channel2', team_id: 'team1'},
+                },
+                channelsInTeam: {
+                    team1: new Set(['channel1', 'channel2']),
+                },
+                myMembers: {
+                    channel1: {channel_id: 'channel1', user_id: 'user1'},
+                },
+                roles: {
+                    channel1: new Set(['channel_user']),
+                },
+                membersInChannel: {
+                    channel1: {user1: {channel_id: 'channel1', user_id: 'user1'}},
+                },
+                manuallyUnread: {
+                    channel1: true,
+                },
+                totalCount: 2,
+            }), {} as AnyAction));
+
+            const nextState = channelsReducer(state, {
+                type: ChannelTypes.PERMANENT_DELETE_CHANNEL_SUCCESS,
+                data: {
+                    id: 'channel1',
+                    team_id: 'team1',
+                },
+            });
+
+            expect(nextState.channels.channel1).toBeUndefined();
+            expect(nextState.channelsInTeam.team1.has('channel1')).toBe(false);
+            expect(nextState.myMembers.channel1).toBeUndefined();
+            expect(nextState.roles.channel1).toBeUndefined();
+            expect(nextState.membersInChannel.channel1).toBeUndefined();
+            expect(nextState.manuallyUnread.channel1).toBeUndefined();
+            expect(nextState.totalCount).toBe(1);
+        });
     });
 
     describe('RECEIVED_CHANNEL_UNARCHIVED', () => {

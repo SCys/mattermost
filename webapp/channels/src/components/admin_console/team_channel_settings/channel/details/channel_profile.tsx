@@ -2,9 +2,9 @@
 // See LICENSE.txt for license information.
 
 import React, {type JSX} from 'react';
-import {FormattedMessage, defineMessage} from 'react-intl';
+import {FormattedMessage, defineMessage, useIntl} from 'react-intl';
 
-import {ArchiveArrowUpOutlineIcon, ArchiveOutlineIcon} from '@mattermost/compass-icons/components';
+import {ArchiveArrowUpOutlineIcon, ArchiveOutlineIcon, TrashCanOutlineIcon} from '@mattermost/compass-icons/components';
 import {AdminPanelFooter} from '@mattermost/compass-ui/components/admin-panel-footer';
 import {Button} from '@mattermost/compass-ui/components/button';
 import {Icon} from '@mattermost/compass-ui/components/icon';
@@ -19,12 +19,16 @@ interface ChannelProfileProps {
     channel: Partial<Channel>;
     team?: Team;
     onToggleArchive?: () => void;
+    onPermanentDelete?: () => void;
+    enableAPIChannelDeletion?: boolean;
+    isDefault?: boolean;
     isArchived: boolean;
     isDisabled?: boolean;
 }
 
 export const ChannelProfile = (props: ChannelProfileProps): JSX.Element => {
-    const {team, channel, isArchived, isDisabled} = props;
+    const {formatMessage} = useIntl();
+    const {team, channel, isArchived, isDisabled, enableAPIChannelDeletion, isDefault} = props;
 
     const archiveBtn = isArchived ?
         defineMessage({id: 'admin.channel_settings.channel_details.unarchiveChannel', defaultMessage: 'Unarchive Channel'}) :
@@ -60,20 +64,43 @@ export const ChannelProfile = (props: ChannelProfileProps): JSX.Element => {
             footer={
                 <AdminPanelFooter
                     leftActions={
-                        <Button
-                            type='button'
-                            emphasis='secondary'
-                            destructive={!isArchived}
-                            disabled={isDisabled}
-                            onClick={props.onToggleArchive}
-                            leadingIcon={(
-                                <Icon
-                                    glyph={isArchived ? <ArchiveArrowUpOutlineIcon/> : <ArchiveOutlineIcon/>}
-                                />
+                        <div style={{display: 'flex', gap: 8}}>
+                            <Button
+                                type='button'
+                                emphasis='secondary'
+                                destructive={!isArchived}
+                                disabled={isDisabled}
+                                onClick={props.onToggleArchive}
+                                leadingIcon={(
+                                    <Icon
+                                        glyph={isArchived ? <ArchiveArrowUpOutlineIcon/> : <ArchiveOutlineIcon/>}
+                                    />
+                                )}
+                            >
+                                <FormattedMessage {...archiveBtn}/>
+                            </Button>
+                            {!isDefault && (
+                                <Button
+                                    type='button'
+                                    emphasis='secondary'
+                                    destructive={true}
+                                    disabled={isDisabled || !enableAPIChannelDeletion}
+                                    onClick={props.onPermanentDelete}
+                                    title={enableAPIChannelDeletion ? undefined : formatMessage({
+                                        id: 'admin.channel_settings.channel_details.permanentDeleteDisabled',
+                                        defaultMessage: 'Enable ServiceSettings.EnableAPIChannelDeletion in config to permanently delete channels.',
+                                    })}
+                                    leadingIcon={(
+                                        <Icon glyph={<TrashCanOutlineIcon/>}/>
+                                    )}
+                                >
+                                    <FormattedMessage
+                                        id='admin.channel_settings.channel_details.permanentDeleteChannel'
+                                        defaultMessage='Delete Permanently'
+                                    />
+                                </Button>
                             )}
-                        >
-                            <FormattedMessage {...archiveBtn}/>
-                        </Button>
+                        </div>
                     }
                 />
             }

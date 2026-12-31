@@ -3,18 +3,24 @@
 
 import React, {useState, useCallback} from 'react';
 import {FormattedMessage, defineMessage, useIntl} from 'react-intl';
-import {useDispatch} from 'react-redux';
+import {useDispatch, useSelector} from 'react-redux';
 
 import {Button} from '@mattermost/compass-ui/components/button';
 import type {Channel} from '@mattermost/types/channels';
 
+import {getConfig} from 'mattermost-redux/selectors/entities/general';
+
 import {deleteChannel} from 'actions/views/channel';
 
 import ConfirmationModal from 'components/confirm_modal';
+import PermanentDeleteChannelModal from 'components/permanent_delete_channel_modal/permanent_delete_channel_modal';
 
 import {useChannelKind} from 'hooks/useChannelKind';
 import type {KindMessages} from 'utils/channel_kind';
 import {channelKindMessages} from 'utils/channel_kind_messages';
+import Constants from 'utils/constants';
+
+import type {GlobalState} from 'types/store';
 
 import ChannelSettingsReadOnlyNotice from './channel_settings_read_only_notice';
 
@@ -32,8 +38,11 @@ function ChannelSettingsArchiveTab({
     const {formatMessage} = useIntl();
     const dispatch = useDispatch();
     const channelKind = useChannelKind(channel);
+    const enableAPIChannelDeletion = useSelector((state: GlobalState) => getConfig(state).EnableAPIChannelDeletion === 'true');
+    const canPermanentlyDelete = enableAPIChannelDeletion && channel.name !== Constants.DEFAULT_CHANNEL;
 
     const [showArchiveConfirmModal, setShowArchiveConfirmModal] = useState(false);
+    const [showPermanentDeleteModal, setShowPermanentDeleteModal] = useState(false);
 
     const handleArchiveChannel = useCallback(() => {
         setShowArchiveConfirmModal(true);
@@ -90,6 +99,44 @@ function ChannelSettingsArchiveTab({
                     modalClass='archiveChannelConfirmModal'
                     focusOriginElement='channelSettingsArchiveChannelButton'
                     isStacked={true}
+                />
+            )}
+
+            {canPermanentlyDelete && (
+                <div className='ChannelSettingsModal__permanentDeleteSection'>
+                    <hr/>
+                    <div className='ChannelSettingsModal__infoTabTitle'>
+                        <FormattedMessage
+                            id='channel_settings.permanent_delete.title'
+                            defaultMessage='Permanently Delete Channel'
+                        />
+                    </div>
+                    <p className='ChannelSettingsModal__permanentDeleteWarning'>
+                        <FormattedMessage
+                            id='channel_settings.permanent_delete.warning'
+                            defaultMessage='Permanently deleting a channel removes all messages, replies, and uploaded files from the database and file storage. This action cannot be undone.'
+                        />
+                    </p>
+                    <Button
+                        type='button'
+                        destructive={true}
+                        onClick={() => setShowPermanentDeleteModal(true)}
+                        disabled={isReadOnly}
+                        id='channelSettingsPermanentDeleteChannelButton'
+                    >
+                        <FormattedMessage
+                            id='channel_settings.permanent_delete.button'
+                            defaultMessage='Delete this channel permanently'
+                        />
+                    </Button>
+                </div>
+            )}
+
+            {showPermanentDeleteModal && (
+                <PermanentDeleteChannelModal
+                    channel={channel}
+                    onExited={() => setShowPermanentDeleteModal(false)}
+                    onDeleted={onHide}
                 />
             )}
         </div>

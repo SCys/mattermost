@@ -125,6 +125,16 @@ func (s LocalCacheFileInfoStore) Upsert(rctx request.CTX, info *model.FileInfo) 
 	return result, err
 }
 
+func (s LocalCacheFileInfoStore) PermanentDelete(rctx request.CTX, fileId string) error {
+	err := s.FileInfoStore.PermanentDelete(rctx, fileId)
+	if err == nil {
+		s.invalidateFileInfoCache(fileId)
+		s.rootStore.doInvalidateCacheCluster(s.rootStore.fileInfoCache, "storage_usage", nil)
+		s.rootStore.doInvalidateCacheCluster(s.rootStore.fileInfoCache, "storage_usage_deleted", nil)
+	}
+	return err
+}
+
 func (s LocalCacheFileInfoStore) GetStorageUsage(allowFromCache, includeDeleted bool) (int64, error) {
 	storageUsageKey := "storage_usage"
 	if includeDeleted {

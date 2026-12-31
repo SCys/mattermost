@@ -5327,6 +5327,130 @@ func TestPermanentDeleteChannel(t *testing.T) {
 		require.Error(t, err)
 		CheckBadRequestStatus(t, resp)
 	}, "Permanent deletion with EnableAPIChannelDeletion set")
+
+	t.Run("Permanent deletion removes FileInfo rows and physical files", func(t *testing.T) {
+		channel := th.CreatePublicChannel(t)
+		payload := []byte("hello permanent delete")
+		uploadResp, _, err := th.SystemAdminClient.UploadFile(context.Background(), payload, channel.Id, "note.txt")
+		require.NoError(t, err)
+		require.Len(t, uploadResp.FileInfos, 1)
+		fileInfo := uploadResp.FileInfos[0]
+
+		_, _, err = th.SystemAdminClient.CreatePost(context.Background(), &model.Post{
+			ChannelId: channel.Id,
+			Message:   "with attachment",
+			FileIds:   []string{fileInfo.Id},
+		})
+		require.NoError(t, err)
+
+		exists, appErr := th.App.FileExists(fileInfo.Path)
+		require.Nil(t, appErr)
+		require.True(t, exists)
+
+		_, err = th.SystemAdminClient.PermanentDeleteChannel(context.Background(), channel.Id)
+		require.NoError(t, err)
+
+		_, appErr = th.App.GetFileInfo(th.Context, fileInfo.Id)
+		require.NotNil(t, appErr)
+
+		exists, appErr = th.App.FileExists(fileInfo.Path)
+		require.Nil(t, appErr)
+		require.False(t, exists)
+	})
+}
+
+func TestChannelStorageUsage(t *testing.T) {
+	mainHelper.Parallel(t)
+	th := Setup(t).InitBasic(t)
+
+	ch1 := th.CreatePublicChannel(t)
+	ch2 := th.CreatePrivateChannel(t)
+
+	// Add ch1 as member for basic user to test single-channel read permission.
+	_, _, err := th.SystemAdminClient.AddChannelMember(context.Background(), ch1.Id, th.BasicUser.Id)
+	require.NoError(t, err)
+
+	uploadFile := func(channelID, name string, data []byte) *model.FileInfo {
+		t.Helper()
+		resp, _, err := th.SystemAdminClient.UploadFile(context.Background(), data, channelID, name)
+		require.NoError(t, err)
+		require.Len(t, resp.FileInfos, 1)
+		return resp.FileInfos[0]
+	}
+
+	fiVideo := uploadFile(ch1.Id, "clip.mp4", make([]byte, 100))
+	fiAudio := uploadFile(ch1.Id, "sound.mp3", make([]byte, 40))
+	fiDoc := uploadFile(ch1.Id, "report.pdf", make([]byte, 25))
+	fiArchive := uploadFile(ch2.Id, "bundle.zip", make([]byte, 200))
+
+	t.Run("Get single channel storage usage breakdown", func(t *testing.T) {
+		usage, _, err := th.Client.GetChannelStorageUsage(context.Background(), ch1.Id)
+		require.NoError(t, err)
+		assert.Equal(t, ch1.Id, usage.ChannelId)
+		assert.Equal(t, int64(165), usage.TotalBytes)
+		assert.Equal(t, int64(3), usage.TotalFiles)
+
+		byCat := map[string]model.StorageCategoryUsage{}
+		for _, c := range usage.ByCategory {
+			byCat[c.Category] = c
+		}
+		assert.Equal(t, fiVideo.Size, byCat[model.FileCategoryVideo].Bytes)
+		assert.Equal(t, int64(1), byCat[model.FileCategoryVideo].FileCount)
+		assert.Equal(t, fiAudio.Size, byCat[model.FileCategoryAudio].Bytes)
+		assert.Equal(t, fiDoc.Size, byCat[model.FileCategoryDocument].Bytes)
+		assert.Equal(t, int64(0), byCat[model.FileCategoryImage].Bytes)
+		assert.Equal(t, int64(0), byCat[model.FileCategoryArchive].Bytes)
+		assert.Equal(t, int64(0), byCat[model.FileCategoryOther].Bytes)
+	})
+
+	t.Run("Get single channel storage usage denies non-member of private channel", func(t *testing.T) {
+		_, resp, err := th.Client.GetChannelStorageUsage(context.Background(), ch2.Id)
+		require.Error(t, err)
+		CheckForbiddenStatus(t, resp)
+	})
+
+	t.Run("Batch storage usage requires admin permission and enforces cap", func(t *testing.T) {
+		_, resp, err := th.Client.GetChannelsStorageUsage(context.Background(), []string{ch1.Id})
+		require.Error(t, err)
+		CheckForbiddenStatus(t, resp)
+
+		usageMap, _, err := th.SystemAdminClient.GetChannelsStorageUsage(context.Background(), []string{ch1.Id, ch2.Id})
+		require.NoError(t, err)
+		require.Contains(t, usageMap, ch1.Id)
+		require.Contains(t, usageMap, ch2.Id)
+		assert.Equal(t, int64(165), usageMap[ch1.Id].TotalBytes)
+		assert.Equal(t, fiArchive.Size, usageMap[ch2.Id].TotalBytes)
+
+		tooMany := make([]string, 201)
+		for i := range tooMany {
+			tooMany[i] = ch1.Id
+		}
+		_, resp, err = th.SystemAdminClient.GetChannelsStorageUsage(context.Background(), tooMany)
+		require.Error(t, err)
+		CheckBadRequestStatus(t, resp)
+	})
+
+	t.Run("Ranking requires admin permission, sorts descending, and respects include_deleted", func(t *testing.T) {
+		_, resp, err := th.Client.GetChannelsStorageUsageRanking(context.Background(), 0, 50, true)
+		require.Error(t, err)
+		CheckForbiddenStatus(t, resp)
+
+		_, err = th.SystemAdminClient.DeleteChannel(context.Background(), ch2.Id)
+		require.NoError(t, err)
+
+		withDeleted, _, err := th.SystemAdminClient.GetChannelsStorageUsageRanking(context.Background(), 0, 50, true)
+		require.NoError(t, err)
+		require.GreaterOrEqual(t, withDeleted.TotalCount, int64(2))
+		assert.Equal(t, ch2.Id, withDeleted.Channels[0].ChannelId)
+		assert.Equal(t, ch1.Id, withDeleted.Channels[1].ChannelId)
+
+		withoutDeleted, _, err := th.SystemAdminClient.GetChannelsStorageUsageRanking(context.Background(), 0, 50, false)
+		require.NoError(t, err)
+		assert.Equal(t, ch1.Id, withoutDeleted.Channels[0].ChannelId)
+		for _, ch := range withoutDeleted.Channels {
+			assert.NotEqual(t, ch2.Id, ch.ChannelId)
+		}
+	})
 }
 
 func TestUpdateChannelPrivacy(t *testing.T) {

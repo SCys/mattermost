@@ -206,6 +206,7 @@ export type ChannelSchemeUpdated = BaseWebSocketMessage<WebSocketEvents.ChannelS
 export type ChannelDeleted = BaseWebSocketMessage<WebSocketEvents.ChannelDeleted, {
     channel_id: string;
     delete_at: number;
+    permanent?: boolean;
 }>;
 
 export type ChannelRestored = BaseWebSocketMessage<WebSocketEvents.ChannelRestored, {

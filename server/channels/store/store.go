@@ -888,6 +888,7 @@ type FileInfoStore interface {
 	GetForPost(postID string, readFromMaster, includeDeleted, allowFromCache bool) ([]*model.FileInfo, error)
 	GetForUser(userID string) ([]*model.FileInfo, error)
 	GetForPermanentDeleteByUser(userID string, limit int) ([]*model.FileInfo, error)
+	GetForPermanentDeleteByChannel(channelID string, limit int) ([]*model.FileInfo, error)
 	GetWithOptions(page, perPage int, opt *model.GetFileInfosOptions) ([]*model.FileInfo, error)
 	InvalidateFileInfosForPostCache(postID string, deleted bool)
 	AttachToPost(rctx request.CTX, fileID string, postID string, channelID, creatorID string) error
@@ -904,6 +905,8 @@ type FileInfoStore interface {
 	GetFilesBatchForIndexing(startTime int64, startFileID string, includeDeleted bool, limit int) ([]*model.FileForIndexing, error)
 	ClearCaches()
 	GetStorageUsage(allowFromCache, includeDeleted bool) (int64, error)
+	GetStorageUsageByChannels(channelIDs []string) (map[string]*model.ChannelStorageUsage, error)
+	GetChannelsStorageUsageRanking(page, perPage int, includeDeleted bool) (*model.ChannelStorageUsageRanking, error)
 	// RefreshFileStats recomputes the fileinfo materialized views.
 	RefreshFileStats() error
 }

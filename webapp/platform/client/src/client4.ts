@@ -24,6 +24,8 @@ import type {
     ChannelModerationPatch,
     ChannelPropertyValuePatchItems,
     ChannelStats,
+    ChannelStorageUsage,
+    ChannelStorageUsageRanking,
     ChannelsWithTotalCount,
     ChannelUnread,
     ChannelViewResponse,
@@ -1950,6 +1952,34 @@ export default class Client4 {
         return this.doFetch<StatusOK>(
             `${this.getChannelRoute(channelId)}`,
             {method: 'delete'},
+        );
+    };
+
+    permanentDeleteChannel = (channelId: string) => {
+        return this.doFetch<StatusOK>(
+            `${this.getChannelRoute(channelId)}?permanent=true`,
+            {method: 'delete'},
+        );
+    };
+
+    getChannelStorageUsage = (channelId: string) => {
+        return this.doFetch<ChannelStorageUsage>(
+            `${this.getChannelRoute(channelId)}/storage_usage`,
+            {method: 'get'},
+        );
+    };
+
+    getChannelsStorageUsage = (channelIds: string[]) => {
+        return this.doFetch<Record<string, ChannelStorageUsage>>(
+            `${this.getChannelsRoute()}/storage_usage`,
+            {method: 'post', body: JSON.stringify(channelIds)},
+        );
+    };
+
+    getChannelsStorageUsageRanking = (page = 0, perPage = 60, includeDeleted = true) => {
+        return this.doFetch<ChannelStorageUsageRanking>(
+            `${this.getChannelsRoute()}/storage_usage${buildQueryString({page, per_page: perPage, include_deleted: includeDeleted})}`,
+            {method: 'get'},
         );
     };
 

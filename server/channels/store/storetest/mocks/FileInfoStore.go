@@ -232,6 +232,66 @@ func (_m *FileInfoStore) GetFilesBatchForIndexing(startTime int64, startFileID s
 	return r0, r1
 }
 
+// GetChannelsStorageUsageRanking provides a mock function with given fields: page, perPage, includeDeleted
+func (_m *FileInfoStore) GetChannelsStorageUsageRanking(page int, perPage int, includeDeleted bool) (*model.ChannelStorageUsageRanking, error) {
+	ret := _m.Called(page, perPage, includeDeleted)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetChannelsStorageUsageRanking")
+	}
+
+	var r0 *model.ChannelStorageUsageRanking
+	var r1 error
+	if rf, ok := ret.Get(0).(func(int, int, bool) (*model.ChannelStorageUsageRanking, error)); ok {
+		return rf(page, perPage, includeDeleted)
+	}
+	if rf, ok := ret.Get(0).(func(int, int, bool) *model.ChannelStorageUsageRanking); ok {
+		r0 = rf(page, perPage, includeDeleted)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*model.ChannelStorageUsageRanking)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(int, int, bool) error); ok {
+		r1 = rf(page, perPage, includeDeleted)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// GetForPermanentDeleteByChannel provides a mock function with given fields: channelID, limit
+func (_m *FileInfoStore) GetForPermanentDeleteByChannel(channelID string, limit int) ([]*model.FileInfo, error) {
+	ret := _m.Called(channelID, limit)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetForPermanentDeleteByChannel")
+	}
+
+	var r0 []*model.FileInfo
+	var r1 error
+	if rf, ok := ret.Get(0).(func(string, int) ([]*model.FileInfo, error)); ok {
+		return rf(channelID, limit)
+	}
+	if rf, ok := ret.Get(0).(func(string, int) []*model.FileInfo); ok {
+		r0 = rf(channelID, limit)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]*model.FileInfo)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(string, int) error); ok {
+		r1 = rf(channelID, limit)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
 // GetForPermanentDeleteByUser provides a mock function with given fields: userID, limit
 func (_m *FileInfoStore) GetForPermanentDeleteByUser(userID string, limit int) ([]*model.FileInfo, error) {
 	ret := _m.Called(userID, limit)
@@ -373,6 +433,36 @@ func (_m *FileInfoStore) GetStorageUsage(allowFromCache bool, includeDeleted boo
 
 	if rf, ok := ret.Get(1).(func(bool, bool) error); ok {
 		r1 = rf(allowFromCache, includeDeleted)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// GetStorageUsageByChannels provides a mock function with given fields: channelIDs
+func (_m *FileInfoStore) GetStorageUsageByChannels(channelIDs []string) (map[string]*model.ChannelStorageUsage, error) {
+	ret := _m.Called(channelIDs)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetStorageUsageByChannels")
+	}
+
+	var r0 map[string]*model.ChannelStorageUsage
+	var r1 error
+	if rf, ok := ret.Get(0).(func([]string) (map[string]*model.ChannelStorageUsage, error)); ok {
+		return rf(channelIDs)
+	}
+	if rf, ok := ret.Get(0).(func([]string) map[string]*model.ChannelStorageUsage); ok {
+		r0 = rf(channelIDs)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(map[string]*model.ChannelStorageUsage)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func([]string) error); ok {
+		r1 = rf(channelIDs)
 	} else {
 		r1 = ret.Error(1)
 	}

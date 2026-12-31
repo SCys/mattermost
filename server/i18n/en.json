@@ -935,6 +935,11 @@
     "description": "API error steering integrators away from using the channels API on space-type channels; '/channels' is a literal API endpoint path and 'spaces' is a feature name."
   },
   {
+    "id": "api.channel.storage_usage.too_many_ids.app_error",
+    "translation": "Too many channel IDs requested. Maximum is {{.Max}}.",
+    "description": "API error returned when requesting storage usage for more channel IDs than allowed in a single batch; {{.Max}} is the maximum count."
+  },
+  {
     "id": "api.channel.update_channel.banner_info.channel_type.not_allowed",
     "translation": "Channel banner can only be configured on Public and Private channels.",
     "description": "API error when configuring a channel banner on an unsupported channel type; 'Public' and 'Private' are channel types."
@@ -7591,6 +7596,11 @@
     "description": "API error returned when listing a team's public channels fails."
   },
   {
+    "id": "app.channel.get_storage_usage.app_error",
+    "translation": "Unable to get storage usage for the channel.",
+    "description": "API error returned when calculating file storage usage for one or more channels fails."
+  },
+  {
     "id": "app.channel.get_unread.app_error",
     "translation": "Unable to get the channel unread messages.",
     "description": "API error returned when fetching a channel's unread message counts fails."
@@ -7699,6 +7709,11 @@
     "id": "app.channel.permanent_delete.app_error",
     "translation": "Unable to delete the channel.",
     "description": "API error returned when permanently deleting a channel from the database fails."
+  },
+  {
+    "id": "app.channel.permanent_delete_files.app_error",
+    "translation": "Unable to delete files for the channel.",
+    "description": "API error returned when deleting attachment files and metadata during permanent channel deletion fails."
   },
   {
     "id": "app.channel.pinned_posts.app_error",

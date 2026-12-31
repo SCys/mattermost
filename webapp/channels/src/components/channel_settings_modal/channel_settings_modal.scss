@@ -257,6 +257,33 @@
         }
     }
 
+    &__storageTab {
+        display: flex;
+        flex-direction: column;
+        padding-bottom: 40px;
+        gap: 12px;
+    }
+
+    &__permanentDeleteSection {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        margin-top: 24px;
+        gap: 12px;
+
+        hr {
+            width: 100%;
+            border-color: rgba(var(--center-channel-color-rgb), 0.12);
+            margin: 0 0 8px;
+        }
+    }
+
+    &__permanentDeleteWarning {
+        margin: 0;
+        color: rgba(var(--center-channel-color-rgb), 0.75);
+        font-size: 14px;
+    }
+
     // SaveChangesPanel styling for wider modal
     .SaveChangesPanel {
         width: calc(70%);

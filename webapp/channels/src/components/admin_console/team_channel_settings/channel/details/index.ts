@@ -79,6 +79,7 @@ function mapStateToProps(state: GlobalState, ownProps: OwnProps) {
     const channelAttributesRequiredEnabled = channelAttributesEnabled && isChannelAttributesRequiredEnabled(state);
 
     const guestAccountsEnabled = config.EnableGuestAccounts === 'true';
+    const enableAPIChannelDeletion = config.EnableAPIChannelDeletion === 'true';
     const channelID = ownProps.match.params.channel_id;
     const channel = getChannel(state, channelID);
     const team = channel ? getTeam(state, channel.team_id) : undefined;
@@ -102,6 +103,7 @@ function mapStateToProps(state: GlobalState, ownProps: OwnProps) {
         abacSupported,
         channelAttributesEnabled,
         channelAttributesRequiredEnabled,
+        enableAPIChannelDeletion,
     };
 }
 
